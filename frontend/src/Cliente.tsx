@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { api, fechaCorta, pesos, type Config, type Etapa, type Pedido } from "./api";
 
@@ -6,6 +6,17 @@ function mmss(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
+
+// Palomita en SVG; con `dibujar` se traza al aparecer
+export function Check({ dibujar = false }: { dibujar?: boolean }) {
+  return (
+    <svg className={`check${dibujar ? " dibujar" : ""}`} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+type Recien = { orden: number; monto: string | null; estado: string; completa: boolean };
 
 export default function Cliente({ token, config }: { token: string; config: Config }) {
   const [pedido, setPedido] = useState<Pedido | null>(null);
@@ -32,6 +43,23 @@ export default function Cliente({ token, config }: { token: string; config: Conf
     return () => clearInterval(t);
   }, [esperando, cargar]);
 
+  // Solo presentación: detecta un pago que llegó mientras la página estaba abierta para celebrarlo
+  const previo = useRef<Pedido | null>(null);
+  const [recien, setRecien] = useState<Recien | null>(null);
+  useEffect(() => {
+    const antes = previo.current;
+    previo.current = pedido;
+    if (!antes || !pedido || antes.token !== pedido.token) return;
+    for (const e of pedido.etapas) {
+      const a = antes.etapas.find((x) => x.orden === e.orden);
+      if (a && Number(e.pagado) > Number(a.pagado)) {
+        setRecien({ orden: e.orden, monto: a.cobro?.monto ?? null, estado: pedido.estado, completa: e.estado === "pagada" });
+        return;
+      }
+    }
+    if (recien && pedido.etapas.some((e) => e.estado === "por_cobrar" && e.orden !== recien.orden)) setRecien(null);
+  }, [pedido]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (error && !pedido) return <div className="tarjeta error">{error}</div>;
   if (!pedido) return <p className="cargando">Cargando tu pedido…</p>;
 
@@ -41,8 +69,8 @@ export default function Cliente({ token, config }: { token: string; config: Conf
 
   return (
     <div className="cliente">
-      <p className="eyebrow">{pedido.negocio} · Pedido {pedido.folio}</p>
       <h1>{pedido.descripcion}</h1>
+      <p className="meta"><strong>{pedido.negocio}</strong> · Pedido {pedido.folio}</p>
       <p className="subtitulo-izq">Hola {pedido.cliente}, aquí ves el avance de tu pedido y pagas cada etapa cuando toca.</p>
 
       {pedido.demo && (
@@ -61,18 +89,21 @@ export default function Cliente({ token, config }: { token: string; config: Conf
           </div>
           <div className="derecha">
             <span className="etiqueta-chica">Pagado</span>
-            <strong>{pesos(pedido.cobrado)} <span className="gris">de {pesos(pedido.total)}</span></strong>
+            <strong className="monto-pagado">{pesos(pedido.cobrado)} <span className="gris">de {pesos(pedido.total)}</span></strong>
           </div>
         </div>
         <div className="barra-progreso" role="progressbar" aria-valuenow={Math.round(avance)} aria-valuemin={0} aria-valuemax={100}>
-          <div style={{ width: `${avance}%` }} />
+          <div style={{ "--avance": avance / 100 } as React.CSSProperties} />
         </div>
       </section>
 
       <ol className="etapas">
-        {pedido.etapas.map((e) => (
-          <li key={e.orden} className={`etapa ${e.estado}`}>
-            <span className="etapa-marca" aria-hidden="true">{e.estado === "pagada" ? "✓" : e.orden}</span>
+        {pedido.etapas.map((e, i) => (
+          <li key={e.orden} className={`etapa ${e.estado}${recien?.orden === e.orden ? " recien" : ""}`}
+            style={{ animation: "entrar 260ms var(--ease-out) both", animationDelay: `${[60, 110, 150, 180, 200, 215][i] ?? 215}ms` }}>
+            <span className="etapa-marca" aria-hidden="true">
+              {e.estado === "pagada" ? <Check dibujar={recien?.orden === e.orden} /> : e.orden}
+            </span>
             <div className="etapa-cuerpo">
               <div className="etapa-titulo">
                 <strong>{e.nombre}</strong>
@@ -85,6 +116,15 @@ export default function Cliente({ token, config }: { token: string; config: Conf
                     ? Number(e.pagado) > 0 ? `Pagado ${pesos(e.pagado)} · faltan ${pesos(e.restante)}` : "Toca pagar esta etapa"
                     : "Se cobra cuando el negocio avise"}
               </span>
+              {recien?.orden === e.orden && (
+                <div className="confirmacion" role="status">
+                  <span className="confirmacion-icono"><Check dibujar /></span>
+                  <div>
+                    <strong>¡Pago recibido{recien.monto ? ` por ${pesos(recien.monto)}` : ""}!</strong>
+                    <span>{recien.completa ? `Tu pedido ahora está: ${recien.estado}.` : "Ya quedó registrado; falta otra parte de esta etapa."}</span>
+                  </div>
+                </div>
+              )}
               {e.estado === "por_cobrar" && !pedido.cancelado && (
                 <Pago pedido={pedido} etapa={e} config={config} onCambio={setPedido} recargar={cargar} />
               )}
@@ -105,7 +145,7 @@ export default function Cliente({ token, config }: { token: string; config: Conf
 
       {pedido.liquidado && (
         <section className="tarjeta exito">
-          <div className="exito-icono" aria-hidden="true">✓</div>
+          <div className="exito-icono" aria-hidden="true"><Check dibujar /></div>
           <h2>Pedido liquidado</h2>
           <p>Todas las etapas están pagadas. ¡Gracias por tu compra!</p>
         </section>
@@ -147,6 +187,8 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
   }, [cobro]);
 
   const restante = cobro ? new Date(cobro.expira).getTime() - ahora : 0;
+  const vigencia = cobro ? new Date(cobro.expira).getTime() - new Date(cobro.creado).getTime() : 0;
+  const fraccion = vigencia > 0 ? Math.min(1, Math.max(0, restante / vigencia)) : 0;
   useEffect(() => {
     if (cobro && restante <= 0) recargar();
   }, [cobro && restante <= 0]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -168,7 +210,7 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
   if (cobro) {
     return (
       <div className="cobro" aria-live="polite">
-        <h3>Paga {pesos(cobro.monto)} desde tu banco</h3>
+        <h3>Paga <strong>{pesos(cobro.monto)}</strong> desde tu banco</h3>
         {cobro.metodo === "qr" ? (
           <>
             <div className="qr">
@@ -183,7 +225,12 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
         ) : (
           <p className="instruccion">Te enviamos una solicitud de cobro CoDi. Ábrela en la app de tu banco y autoriza el pago.</p>
         )}
-        <div className="esperando"><span className="punto" aria-hidden="true" /> Esperando pago · vence en {mmss(restante)}</div>
+        <div className="esperando">
+          <div className="esperando-fila">
+            <span className="punto" aria-hidden="true" /> Esperando tu pago <span className="gris">· vence en {mmss(restante)}</span>
+          </div>
+          <div className={`vence${fraccion < 0.2 ? " urgente" : ""}`} aria-hidden="true"><div style={{ "--resta": fraccion } as React.CSSProperties} /></div>
+        </div>
         {config.simulado && (
           <button className="boton-simular" onClick={async () => { await api.simularPago(cobro.id); await recargar(); }}>
             Simular pago (solo modo simulado)
