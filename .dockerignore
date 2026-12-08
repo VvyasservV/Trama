@@ -6,3 +6,4 @@
 **/datos
 **/.env
 .git
+**/.ruff_cache
