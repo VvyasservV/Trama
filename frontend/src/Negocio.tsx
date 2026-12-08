@@ -26,7 +26,7 @@ export default function Negocio({ config }: { config: Config }) {
 
   if (!entrado) {
     return (
-      <section className="tarjeta panel-login">
+      <section className="tarjeta panel-login entrada">
         <h1>Panel de {config.negocio}</h1>
         <form onSubmit={(e) => { e.preventDefault(); entrar(); }}>
           <label className="campo">
@@ -51,11 +51,13 @@ export default function Negocio({ config }: { config: Config }) {
           <button className="enlace" onClick={() => { almacen.guardar(CLAVE, null); setEntrado(false); setToken(""); }}>Salir</button>
         </nav>
       </div>
+      <div key={String(vista)} className="entrada-suave">
       {vista === "pedidos" && <Lista token={token} abrir={(id) => setVista(id)} />}
       {vista === "nuevo" && <NuevoPedido token={token} config={config} creado={(id) => setVista(id)} />}
       {vista === "metricas" && <Metricas token={token} />}
       {vista === "pagos" && <Pagos token={token} />}
       {typeof vista === "number" && <Detalle token={token} id={vista} volver={() => setVista("pedidos")} />}
+      </div>
     </div>
   );
 }
@@ -231,12 +233,17 @@ function Detalle({ token, id, volver }: { token: string; id: number; volver: () 
 
   return (
     <div>
-      <button className="enlace" onClick={volver}>← Pedidos</button>
+      <button className="enlace volver" onClick={volver}>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: 4 }}>
+          <path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        Pedidos
+      </button>
       <section className="tarjeta">
         <div className="fila-resumen">
           <div>
-            <p className="eyebrow">{p.folio}{p.demo ? " · demo" : ""}</p>
             <h2>{p.cliente} · {p.descripcion}</h2>
+            <p className="meta">Pedido {p.folio}{p.demo ? " · demo" : ""}</p>
             <strong className="estado-pedido">{p.estado}</strong>
           </div>
           <div className="derecha">
