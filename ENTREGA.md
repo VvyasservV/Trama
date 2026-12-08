@@ -36,7 +36,8 @@ saldo anterior, importe pagado y saldo insoluto), y exporta todo a Excel para su
 - Si un pago no aplica (repetido, incompleto o de otra moneda), queda registrado para devolverlo por
   SPEI con la CLABE del pagador que envía pey, guardada cifrada.
 
-El dinero va directo de la cuenta del cliente a la del negocio, sin intermediarios, al instante y
+Trama es un sistema de gestión de un solo comercio: cada negocio lo usa con sus propias credenciales
+de pey, así que no cobra a nombre de terceros ni concentra pagos de otros negocios. El dinero va directo de la cuenta del cliente a la del negocio, sin intermediarios, al instante y
 sin comisión. Un panel muestra lo cobrado y lo pendiente, cuánto tarda un cliente en pagar desde que
 le toca y cuánto habría costado cobrar con tarjeta.
 
