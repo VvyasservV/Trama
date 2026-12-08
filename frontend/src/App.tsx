@@ -56,7 +56,7 @@ export default function App() {
         </div>
       )}
 
-      <main>{pagina}</main>
+      <main key={ruta.split("/")[0]} className="entrada">{pagina}</main>
 
       <footer className="pie">
         <p>
