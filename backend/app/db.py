@@ -1,0 +1,166 @@
+"""Modelos de base de datos (SQLite en local, Postgres en producción)."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, create_engine,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+from sqlalchemy.types import TypeDecorator
+
+CERO = Decimal("0")
+
+
+def ahora() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class UTCDateTime(TypeDecorator):
+    """Guarda fechas en UTC y siempre las regresa con zona horaria (SQLite las pierde)."""
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value
+
+    def process_result_value(self, value, dialect):
+        if value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Pedido(Base):
+    __tablename__ = "pedidos"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Token del enlace público del cliente (no adivinable)
+    token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    cliente: Mapped[str] = mapped_column(String(120))
+    descripcion: Mapped[str] = mapped_column(Text)
+    total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    creado: Mapped[datetime] = mapped_column(UTCDateTime, default=ahora)
+    cancelado: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Pedido de demostración: cada cobro es de precio_demo_mxn y se avisa en pantalla
+    demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    etapas: Mapped[list["Etapa"]] = relationship(back_populates="pedido", order_by="Etapa.orden")
+    avances: Mapped[list["Avance"]] = relationship(back_populates="pedido", order_by="Avance.id")
+    factura: Mapped["Factura | None"] = relationship(back_populates="pedido", uselist=False)
+
+    @property
+    def folio(self) -> str:
+        return f"TR-{self.id:03d}"
+
+
+class Etapa(Base):
+    __tablename__ = "etapas"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"), index=True)
+    orden: Mapped[int] = mapped_column(Integer)
+    nombre: Mapped[str] = mapped_column(String(80))
+    # Texto que ve el cliente cuando se paga esta etapa (p. ej. "En producción")
+    al_pagar: Mapped[str] = mapped_column(String(80), default="")
+    monto: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    pagado: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=CERO)
+    # pendiente -> por_cobrar (el negocio la habilita) -> pagada
+    estado: Mapped[str] = mapped_column(String(20), default="pendiente")
+    habilitada: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    liquidada: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    pedido: Mapped[Pedido] = relationship(back_populates="etapas")
+    cobros: Mapped[list["Cobro"]] = relationship(back_populates="etapa", order_by="Cobro.id")
+
+    @property
+    def restante(self) -> Decimal:
+        return max(self.monto - self.pagado, CERO)
+
+
+class Avance(Base):
+    """Bitácora visible para el cliente: pagos recibidos y notas del negocio."""
+    __tablename__ = "avances"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"), index=True)
+    fecha: Mapped[datetime] = mapped_column(UTCDateTime, default=ahora)
+    tipo: Mapped[str] = mapped_column(String(20))  # pago | nota | etapa | creado
+    texto: Mapped[str] = mapped_column(Text)
+    pedido: Mapped[Pedido] = relationship(back_populates="avances")
+
+
+class Factura(Base):
+    """CFDI del pedido (normalmente PPD) para calcular los datos de cada complemento de pago."""
+    __tablename__ = "facturas"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"), unique=True)
+    uuid: Mapped[str] = mapped_column(String(36))
+    serie_folio: Mapped[str] = mapped_column(String(60), default="")
+    fecha: Mapped[str] = mapped_column(String(25))
+    metodo_pago: Mapped[str] = mapped_column(String(3))
+    moneda: Mapped[str] = mapped_column(String(3))
+    total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    emisor_rfc: Mapped[str] = mapped_column(String(13))
+    receptor_rfc: Mapped[str] = mapped_column(String(13))
+    receptor_nombre: Mapped[str] = mapped_column(String(255), default="")
+    pedido: Mapped[Pedido] = relationship(back_populates="factura")
+
+
+class Cobro(Base):
+    __tablename__ = "cobros"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    etapa_id: Mapped[int] = mapped_column(ForeignKey("etapas.id"), index=True)
+    metodo: Mapped[str] = mapped_column(String(10))  # qr | push
+    # IDC del QR o transactionId del push
+    pey_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    monto: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    estado: Mapped[str] = mapped_column(String(20), default="pendiente")  # pendiente | pagado | expirado
+    creado: Mapped[datetime] = mapped_column(UTCDateTime, default=ahora)
+    expira: Mapped[datetime] = mapped_column(UTCDateTime)
+    pagado: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    qr_string: Mapped[str | None] = mapped_column(Text, nullable=True)
+    qr_image: Mapped[str | None] = mapped_column(Text, nullable=True)
+    num_ref: Mapped[str] = mapped_column(String(7))
+    etapa: Mapped[Etapa] = relationship(back_populates="cobros")
+    pagos: Mapped[list["Pago"]] = relationship(back_populates="cobro")
+
+
+class Pago(Base):
+    """Cada transacción confirmada. transaction_id único = idempotencia."""
+    __tablename__ = "pagos"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    transaction_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    cobro_id: Mapped[int] = mapped_column(ForeignKey("cobros.id"), index=True)
+    monto: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    pagado: Mapped[datetime] = mapped_column(UTCDateTime)
+    # Pago que no se aplica (cobro ya pagado, moneda o monto incorrectos): hay que devolverlo
+    extra: Mapped[bool] = mapped_column(Boolean, default=False)
+    excedente: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=CERO)
+    motivo: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    devuelto: Mapped[bool] = mapped_column(Boolean, default=False)
+    clabe_cifrada: Mapped[str | None] = mapped_column(Text, nullable=True)
+    clabe_ultimos4: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    clave_rastreo: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    cobro: Mapped[Cobro] = relationship(back_populates="pagos")
+
+
+class EventoWebhook(Base):
+    __tablename__ = "eventos_webhook"
+    webhook_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(64))
+    recibido: Mapped[datetime] = mapped_column(UTCDateTime, default=ahora)
+    procesado: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+def crear_motor(url: str):
+    kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {"pool_pre_ping": True}
+    if url.startswith("postgres://"):  # Render/Heroku usan el prefijo viejo
+        url = url.replace("postgres://", "postgresql+psycopg://", 1)
+    elif url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+    motor = create_engine(url, **kwargs)
+    Base.metadata.create_all(motor)
+    return motor, sessionmaker(bind=motor, expire_on_commit=False)
