@@ -1,0 +1,170 @@
+export interface Cobro {
+  id: number;
+  metodo: "qr" | "push";
+  estado: "pendiente" | "pagado" | "expirado";
+  monto: string;
+  creado: string;
+  expira: string;
+  pagado: string | null;
+  qr_string: string | null;
+  qr_image: string | null;
+}
+
+export interface Etapa {
+  orden: number;
+  nombre: string;
+  al_pagar: string;
+  monto: string;
+  pagado: string;
+  restante: string;
+  estado: "pendiente" | "por_cobrar" | "pagada";
+  liquidada: string | null;
+  a_cobrar: string;
+  cobro: Cobro | null;
+}
+
+export interface Complemento {
+  etapa: string;
+  fecha_pago: string;
+  forma_pago: string;
+  moneda: string;
+  id_documento: string;
+  serie_folio: string;
+  num_parcialidad: number;
+  saldo_anterior: string;
+  importe_pagado: string;
+  saldo_insoluto: string;
+  clave_rastreo: string | null;
+}
+
+export interface Pedido {
+  id: number | null;
+  folio: string;
+  token: string;
+  cliente: string;
+  descripcion: string;
+  total: string;
+  cobrado: string;
+  por_cobrar: string;
+  estado: string;
+  liquidado: boolean;
+  cancelado: boolean;
+  demo: boolean;
+  precio_demo: string | null;
+  creado: string;
+  negocio: string;
+  etapas: Etapa[];
+  avances: { fecha: string; tipo: string; texto: string }[];
+  factura?: {
+    uuid: string; serie_folio: string; fecha: string; metodo_pago: string; moneda: string;
+    total: string; receptor_rfc: string; receptor_nombre: string;
+  } | null;
+  complementos?: Complemento[];
+}
+
+export interface ResumenPedido {
+  id: number;
+  folio: string;
+  cliente: string;
+  descripcion: string;
+  total: string;
+  cobrado: string;
+  estado: string;
+  liquidado: boolean;
+  demo: boolean;
+  creado: string;
+  con_factura: boolean;
+}
+
+export interface Config {
+  negocio: string;
+  simulado: boolean;
+  demo: boolean;
+  precio_demo: string | null;
+  limite_cobro: string;
+  expiracion_seg: number;
+}
+
+export class ApiError extends Error {}
+
+async function pedir<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
+  let resp: Response;
+  try {
+    resp = await fetch(ruta, opciones);
+  } catch {
+    throw new ApiError("No hay conexión con el servidor. Revisa tu internet.");
+  }
+  if (!resp.ok) {
+    let mensaje = `Error ${resp.status}`;
+    try {
+      const d = await resp.json();
+      if (typeof d.detail === "string") mensaje = d.detail;
+      else if (Array.isArray(d.detail)) mensaje = "Revisa los datos del formulario";
+    } catch {
+      /* sin JSON */
+    }
+    throw new ApiError(mensaje);
+  }
+  return resp.json() as Promise<T>;
+}
+
+const json = (metodo: string, cuerpo: unknown, token?: string): RequestInit => ({
+  method: metodo,
+  headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  body: JSON.stringify(cuerpo),
+});
+
+export const api = {
+  config: () => pedir<Config>("/api/config"),
+  // Cliente (público)
+  pedido: (token: string) => pedir<Pedido>(`/api/p/${token}`),
+  cobrar: (token: string, orden: number, metodo: "qr" | "push", telefono: string | null) =>
+    pedir<Pedido>(`/api/p/${token}/etapas/${orden}/cobro`, json("POST", { metodo, telefono })),
+  demo: (codigo: string) => pedir<{ token: string; folio: string }>("/api/demo", json("POST", { codigo })),
+  demoAvanzar: (token: string) => pedir<Pedido>(`/api/p/${token}/demo/avanzar`, { method: "POST" }),
+  simularPago: (cobroId: number) => pedir<{ ok: boolean }>(`/api/simulador/pagar/${cobroId}`, { method: "POST" }),
+  // Negocio (con contraseña)
+  neg: {
+    get: <T,>(ruta: string, token: string) =>
+      pedir<T>(`/api/negocio/${ruta}`, { headers: { Authorization: `Bearer ${token}` } }),
+    post: <T,>(ruta: string, token: string, cuerpo: unknown = {}) => pedir<T>(`/api/negocio/${ruta}`, json("POST", cuerpo, token)),
+    subir: <T,>(ruta: string, token: string, archivo: File) => {
+      const fd = new FormData();
+      fd.append("archivo", archivo, archivo.name);
+      return pedir<T>(`/api/negocio/${ruta}`, { method: "POST", body: fd, headers: { Authorization: `Bearer ${token}` } });
+    },
+    descargar: async (ruta: string, token: string, nombre: string) => {
+      const r = await fetch(`/api/negocio/${ruta}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!r.ok) throw new ApiError("No se pudo descargar");
+      const url = URL.createObjectURL(await r.blob());
+      const a = Object.assign(document.createElement("a"), { href: url, download: nombre });
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+  },
+};
+
+export const pesos = (v: string | number) =>
+  Number(v).toLocaleString("es-MX", { style: "currency", currency: "MXN" });
+
+export const fechaCorta = (iso: string) =>
+  new Date(iso).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+export const almacen = {
+  // El almacenamiento del navegador puede fallar (modo privado); nunca es crítico
+  leer(clave: string): string | null {
+    try {
+      return sessionStorage.getItem(clave);
+    } catch {
+      return null;
+    }
+  },
+  guardar(clave: string, valor: string | null) {
+    try {
+      if (valor === null) sessionStorage.removeItem(clave);
+      else sessionStorage.setItem(clave, valor);
+    } catch {
+      /* sin almacenamiento */
+    }
+  },
+};
