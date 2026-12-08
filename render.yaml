@@ -1,0 +1,38 @@
+# Despliegue en Render: New + > Blueprint > conecta este repo.
+# Las variables marcadas sync: false se capturan a mano en el panel de Render.
+# "starter" no se duerme (el plan gratis tarda ~1 min en despertar, mal para el jurado).
+# OJO: el Postgres gratis de Render expira a los 30 días y la demo debe vivir hasta el 31 de enero.
+# Opciones: cambiar "plan" de la base a uno pagado, o borrar la sección databases y poner en
+# DATABASE_URL la URL de un Postgres gratis de Neon o Supabase.
+services:
+  - type: web
+    name: trama
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /api/salud
+    envVars:
+      - key: PEY_MODE
+        value: live
+      - key: PEY_API_KEY
+        sync: false
+      - key: PEY_WEBHOOK_SECRET
+        sync: false
+      - key: FERNET_KEY
+        sync: false
+      - key: NEGOCIO_NOMBRE
+        value: Taller Roble y Nogal
+      - key: NEGOCIO_TOKEN
+        generateValue: true
+      - key: CODIGO_JURADO
+        sync: false
+      - key: PRECIO_DEMO_MXN
+        value: "1.00"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: trama-db
+          property: connectionString
+
+databases:
+  - name: trama-db
+    plan: free
