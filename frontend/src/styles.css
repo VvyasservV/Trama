@@ -61,11 +61,15 @@ html { transition: --acento 500ms ease; }
 * { box-sizing: border-box; }
 body {
   margin: 0; min-height: 100vh; overflow-x: clip;
-  /* 60: crema con dos luces del acento muy suaves */
+  /* 60: el fondo es un degradado teñido con el acento; cambia de color junto con lo que vende el negocio */
   background:
-    radial-gradient(70rem 38rem at 100% -10%, color-mix(in oklab, var(--acento) 13%, transparent), transparent 70%),
-    radial-gradient(50rem 30rem at -15% 35%, color-mix(in oklab, var(--acento) 6%, transparent), transparent 70%),
-    linear-gradient(180deg, #fbf8f3 0%, var(--fondo) 45%, #f3ece2 100%);
+    radial-gradient(60rem 34rem at 95% -5%, color-mix(in oklab, var(--acento) 34%, transparent), transparent 70%),
+    radial-gradient(48rem 32rem at -10% 40%, color-mix(in oklab, var(--acento) 20%, transparent), transparent 70%),
+    radial-gradient(56rem 30rem at 80% 95%, color-mix(in oklab, var(--acento) 16%, transparent), transparent 70%),
+    linear-gradient(165deg,
+      color-mix(in oklab, var(--acento) 20%, #fbf6ef) 0%,
+      color-mix(in oklab, var(--acento) 11%, #f8f2ea) 45%,
+      color-mix(in oklab, var(--acento) 15%, #f2eadf) 100%);
 }
 a { color: var(--verde); text-underline-offset: 3px; }
 ::selection { background: var(--tinte-fuerte); color: var(--nogal); }
@@ -119,7 +123,7 @@ p, li { text-wrap: pretty; }
 .aviso-simulado::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #d08a1e; transform: translateY(-1px); }
 
 .cargando { text-align: center; color: var(--gris); padding: 3rem 0; }
-.pie { margin-top: 3.5rem; border-top: 1px solid var(--borde); padding-top: 1rem; color: var(--gris-claro); font-size: 0.8rem; }
+.pie { margin-top: 3.5rem; border-top: 1px solid rgb(59 42 32 / 0.12); padding-top: 1rem; color: var(--gris); font-size: 0.8rem; }
 .pie p { margin: 0.3rem 0; max-width: 70ch; }
 
 /* ---------- Superficies ---------- */
