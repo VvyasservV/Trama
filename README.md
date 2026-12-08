@@ -1,0 +1,95 @@
+# Trama
+
+Cobra tus pedidos por etapas con CoDi. El negocio crea un pedido (por ejemplo una mesa de $12,000
+en anticipo, avance y liquidación), le manda un enlace a su cliente y el cliente paga cada etapa
+desde la app de su banco. Cada pago confirmado avanza el pedido solo. Si el negocio sube la factura
+PPD del pedido, Trama calcula los datos de cada complemento de pago (parcialidad, saldo anterior,
+importe pagado y saldo insoluto).
+
+Proyecto para el Hackatón México 2026.
+
+## Cómo funciona
+
+1. El negocio crea el pedido en `/#/negocio` y lo divide en etapas (30/40/30, 50/50 o las que quiera).
+   La primera etapa queda lista para cobrar.
+2. El cliente abre su enlace `/#/p/{token}` y paga con CoDi: el backend crea el cobro con
+   `POST /codi/qr` (QR) o `POST /codi/pn` (al celular). El concepto que ve el cliente en su banco
+   dice el folio y la etapa.
+3. pey manda el webhook `codi.qr.payment_received` / `codi.pn.payment_received`. El backend:
+   - verifica la firma (Standard Webhooks) sobre el cuerpo crudo,
+   - descarta el evento si ese `webhook-id` ya se procesó,
+   - confirma con `GET /transaction/{id}` que está `PAID`, que es de ese cobro, en MXN y por el monto,
+   - registra el pago con `transactionId` único (un pago nunca se cuenta dos veces),
+   - marca la etapa como pagada y deja un avance en el historial del pedido.
+4. El negocio habilita la siguiente etapa cuando toca ("ya está armada, falta el acabado").
+5. Si el cobro vence sin webhook, se consulta `GET /transaction/codi/qr/{idc}` antes de darlo por vencido.
+6. Una etapa mayor a `LIMITE_COBRO_MXN` (8,000 por defecto, por el tope de CoDi de algunos bancos)
+   se cobra en varias partes.
+7. Un pago que no aplica (otro QR, otra moneda, incompleto o a una etapa ya pagada) se guarda para
+   devolverlo por SPEI: pey no tiene endpoint de devoluciones, pero manda la CLABE de quien pagó,
+   que se guarda cifrada y se borra al devolver o a los 30 días.
+
+El dinero siempre va directo a la cuenta del negocio ligada a su API key; Trama no recibe ni
+concentra pagos.
+
+```
+Cliente (React) ──> FastAPI ──> API de pey ──> CoDi / banco
+                       ^                          │
+                       └──── webhook firmado ─────┘
+Negocio (React) ──> FastAPI ── pedidos, etapas, CFDI, Excel
+```
+
+## Estructura
+
+```
+backend/
+  app/pagos.py          pedidos, etapas, cobros, webhooks, idempotencia y expiración
+  app/rep.py            datos de complementos de pago a partir de la factura PPD
+  app/excel.py          exportación (pedidos, pagos CoDi, datos para REP)
+  app/cfdi/parser.py    lectura segura de CFDI 3.3 y 4.0
+  app/pey.py            cliente de la API de pey + simulador local
+  app/main.py           rutas de la API
+  tests/                pruebas (pytest)
+frontend/src/
+  Inicio.tsx            portada y demo para el jurado
+  Cliente.tsx           página del pedido que ve el cliente
+  Negocio.tsx           panel del negocio
+ENTREGA.md              textos listos para el Portal del hackatón
+```
+
+## Correr en local (modo simulado, sin dinero real)
+
+```bash
+# backend
+cd backend
+pip install -r requirements.txt
+PEY_MODE=mock NEGOCIO_TOKEN=demo CODIGO_JURADO=prueba uvicorn --factory app.main:create_app --reload
+
+# frontend (otra terminal)
+cd frontend
+npm install
+npm run dev        # abre http://localhost:5173
+```
+
+En modo simulado aparece un aviso amarillo y un botón "Simular pago" que firma un webhook igual al
+de pey. Panel del negocio en `/#/negocio` (contraseña `demo`); demo del jurado con el código `prueba`.
+
+Pruebas: `cd backend && python -m pytest -q`
+
+## Producción (dinero real)
+
+1. En https://portal.pey.mx crea tu perfil y una cuenta de pago `codi` (Finanzas). Tu CLABE tarda
+   unos días en activarse con Banxico; mientras, pey ofrece una cuenta de prueba (ver su documentación).
+2. En Desarrollador crea una API key ligada a esa cuenta.
+3. Despliega (Docker o `render.yaml`) y, en el engrane de la API key, crea el webhook apuntando a
+   `https://TU-DOMINIO/api/webhooks/pey`. Copia el secreto que aparece.
+4. Variables: ver `.env.example`. En modo `live` son obligatorias `PEY_API_KEY`,
+   `PEY_WEBHOOK_SECRET`, `FERNET_KEY` y `NEGOCIO_TOKEN`.
+5. Haz un pago real de $1 con la demo y revisa que el webhook llegue.
+
+## Lo que no hace (todavía)
+
+- No timbra CFDI: da los datos para que el negocio emita el complemento de pago con su sistema.
+- La forma de pago "03" (transferencia) para CoDi conviene confirmarla con un contador.
+- Un negocio por instalación. Varios negocios, usuarios con roles y sucursales quedan para después;
+  cada negocio tendría que usar su propia cuenta de pey.
