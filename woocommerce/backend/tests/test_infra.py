@@ -36,3 +36,8 @@ def test_api_gateway_con_todas_las_rutas(plantilla):
 def test_barrido_programado_y_llave_kms(plantilla):
     plantilla.has_resource_properties("AWS::Events::Rule", {"ScheduleExpression": "rate(5 minutes)"})
     plantilla.has_resource_properties("AWS::KMS::Key", {"EnableKeyRotation": True})
+
+
+def test_alta_de_tiendas_con_limite_propio(plantilla):
+    plantilla.has_resource_properties("AWS::ApiGatewayV2::Stage", {
+        "RouteSettings": {"POST /v1/tiendas": {"ThrottlingBurstLimit": 2, "ThrottlingRateLimit": 1}}})

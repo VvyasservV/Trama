@@ -33,7 +33,8 @@ RUTAS_API = [
 
 
 class TramaWooStack(Stack):
-    def __init__(self, scope: Construct, cid: str, *, pey_base_url: str = "https://api.pey.mx", **kwargs):
+    def __init__(self, scope: Construct, cid: str, *, pey_base_url: str = "https://api.pey.mx",
+                 codigo_registro: str = "", **kwargs):
         super().__init__(scope, cid, **kwargs)
 
         tabla = ddb.Table(
@@ -66,9 +67,11 @@ class TramaWooStack(Stack):
         etapa = api.default_stage.node.default_child
         etapa.default_route_settings = apigw.CfnStage.RouteSettingsProperty(
             throttling_burst_limit=50, throttling_rate_limit=20)
+        # El alta de tiendas casi no se usa: límite mucho más bajo para frenar registros automatizados
+        etapa.route_settings = {"POST /v1/tiendas": {"ThrottlingBurstLimit": 2, "ThrottlingRateLimit": 1}}
 
         entorno = {"TABLA": tabla.table_name, "KMS_KEY_ID": llave.key_id, "PEY_BASE_URL": pey_base_url,
-                   "URL_PUBLICA": api.api_endpoint}
+                   "URL_PUBLICA": api.api_endpoint, "CODIGO_REGISTRO": codigo_registro}
 
         def funcion(nombre: str, handler: str, timeout: int = 20) -> lambda_.Function:
             fn = lambda_.Function(
