@@ -348,7 +348,8 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             log.warning("Webhook con firma inválida")
             raise HTTPException(401, "firma inválida")
         try:
-            resultado = await procesar_evento(db, estado.pey, estado.cifrador, headers["webhook-id"], evento)
+            resultado = await procesar_evento(db, estado.pey, estado.cifrador, headers["webhook-id"], evento,
+                                              negocio_id=None, revisar_negocio=True)
         except PeyError as exc:
             log.warning("No se pudo confirmar el webhook %s: %s", headers.get("webhook-id"), exc)
             return JSONResponse({"ok": False}, status_code=503)  # pey reintenta
@@ -370,7 +371,8 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             log.warning("Webhook con firma inválida (negocio %s)", negocio_id)
             raise HTTPException(401, "firma inválida")
         try:
-            resultado = await procesar_evento(db, estado.pey_de(negocio), estado.cifrador, headers["webhook-id"], evento)
+            resultado = await procesar_evento(db, estado.pey_de(negocio), estado.cifrador, headers["webhook-id"], evento,
+                                              negocio_id=negocio.id, revisar_negocio=True)
         except PeyError as exc:
             log.warning("No se pudo confirmar el webhook %s: %s", headers.get("webhook-id"), exc)
             return JSONResponse({"ok": False}, status_code=503)

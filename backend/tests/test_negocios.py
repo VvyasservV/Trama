@@ -94,6 +94,26 @@ def test_webhook_por_negocio(client, app):
     assert client.get("/api/negocio/pagos", headers=NEG).json() == []
 
 
+
+def test_webhook_de_un_negocio_no_toca_cobros_de_otro(client, app):
+    lupita = registrar(client)
+    cuenta = client.get("/api/negocio/cuenta", headers=lupita).json()
+    secreto = "whsec_" + base64.b64encode(os.urandom(24)).decode()
+    client.post("/api/negocio/cuenta/webhook", json={"secreto": secreto}, headers=lupita)
+    # Cobro del taller principal, pero el aviso llega firmado por Lupita a su ruta
+    p = client.post("/api/negocio/pedidos", json=MESA, headers=NEG).json()
+    cobro = cobrar(client, p["token"], 1)
+    with app.state.estado.Sesion() as db:
+        evento = app.state.estado.pey.simular_pago(db.get(Cobro, cobro["id"]).pey_id)
+    cuerpo, cuando = json.dumps(evento), datetime.now(timezone.utc)
+    headers = {"webhook-id": "msg_cruzado", "webhook-timestamp": str(int(cuando.timestamp())),
+               "content-type": "application/json",
+               "webhook-signature": Webhook(secreto).sign("msg_cruzado", cuando, cuerpo)}
+    r = client.post(cuenta["webhook_ruta"], content=cuerpo, headers=headers)
+    assert r.json()["resultado"] == "cobro de otro negocio"
+    assert client.get(f"/api/negocio/pedidos/{p['id']}", headers=NEG).json()["etapas"][0]["estado"] != "pagada"
+
+
 def test_webhook_de_negocio_sin_secreto(client):
     registrar(client)
     assert client.post("/api/webhooks/pey/1", content="{}").status_code == 404

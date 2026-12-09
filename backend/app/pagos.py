@@ -288,7 +288,8 @@ def _registrar_pago(db: Session, cifrador: Cifrador, cobro: Cobro, tx: dict) -> 
     return pago
 
 
-async def procesar_evento(db: Session, pey: ClientePey, cifrador: Cifrador, webhook_id: str, evento: dict) -> str:
+async def procesar_evento(db: Session, pey: ClientePey, cifrador: Cifrador, webhook_id: str, evento: dict,
+                          *, negocio_id: int | None = None, revisar_negocio: bool = False) -> str:
     """Procesa un webhook ya verificado. Regresa un texto corto para logs."""
     tipo = evento.get("type", "")
     previo = db.get(EventoWebhook, webhook_id)
@@ -316,6 +317,11 @@ async def procesar_evento(db: Session, pey: ClientePey, cifrador: Cifrador, webh
         previo.procesado, previo.error = ahora(), "cobro desconocido"
         db.commit()
         return "cobro desconocido"
+    # Un webhook firmado por un negocio solo puede tocar cobros de ese mismo negocio
+    if revisar_negocio and cobro.etapa.pedido.negocio_id != negocio_id:
+        previo.procesado, previo.error = ahora(), "cobro de otro negocio"
+        db.commit()
+        return "cobro de otro negocio"
 
     # Confirmar con la API antes de aplicar nada (si falla, pey reintenta)
     tx = await pey.transaccion(evento["transactionId"])
