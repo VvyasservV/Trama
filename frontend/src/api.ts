@@ -85,6 +85,24 @@ export interface Config {
   expiracion_seg: number;
 }
 
+export interface CuentaNegocio {
+  nombre: string;
+  principal: boolean;
+  giro: string;
+  correo: string | null;
+  webhook_ruta: string;
+  webhook_listo: boolean;
+  llave_lista: boolean;
+}
+
+export interface Registro {
+  nombre: string;
+  giro: string;
+  correo: string;
+  clave: string;
+  pey_api_key: string;
+}
+
 export class ApiError extends Error {}
 
 async function pedir<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
@@ -123,7 +141,11 @@ export const api = {
   demo: (codigo: string) => pedir<{ token: string; folio: string }>("/api/demo", json("POST", { codigo })),
   demoAvanzar: (token: string) => pedir<Pedido>(`/api/p/${token}/demo/avanzar`, { method: "POST" }),
   simularPago: (cobroId: number) => pedir<{ ok: boolean }>(`/api/simulador/pagar/${cobroId}`, { method: "POST" }),
-  // Negocio (con contraseña)
+  // Cuentas de negocio
+  registro: (datos: Registro) => pedir<{ token: string; nombre: string }>("/api/negocios/registro", json("POST", datos)),
+  entrar: (correo: string, clave: string) =>
+    pedir<{ token: string; nombre: string }>("/api/negocios/entrar", json("POST", { correo, clave })),
+  // Negocio (con contraseña o sesión)
   neg: {
     get: <T,>(ruta: string, token: string) =>
       pedir<T>(`/api/negocio/${ruta}`, { headers: { Authorization: `Bearer ${token}` } }),
