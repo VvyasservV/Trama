@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, pesos, type Config } from "./api";
 import { Check } from "./Cliente";
 
@@ -164,6 +164,8 @@ export default function Inicio({ config }: { config: Config }) {
         </div>
       </section>
 
+      <ChatEjemplo key={ej.id} ej={ej} />
+
       <div className="banda">
       <section key={ej.id} className="linea-ejemplo" aria-label="Cómo avanza el pedido de ejemplo">
         {ej.etapas.map((et, i) => (
@@ -207,5 +209,97 @@ export default function Inicio({ config }: { config: Config }) {
       </div>
       </div>
     </>
+  );
+}
+
+type Mensaje = { de: "negocio" | "cliente" | "nota"; texto: string; enlace?: string; hora: string };
+
+function mensajesDe(ej: Ejemplo): Mensaje[] {
+  const [primera, segunda] = ej.etapas;
+  return [
+    { de: "negocio", hora: "10:02", texto: `Hola Andrea, ya quedó tu pedido: ${ej.pedido.toLowerCase()}. Aquí ves cómo va y pagas cada etapa con CoDi desde tu banco:`, enlace: ej.folio },
+    { de: "cliente", hora: "10:05", texto: `Va, ya pagué el ${primera.nombre.toLowerCase()} desde mi app del banco` },
+    { de: "negocio", hora: "10:05", texto: `Me llegó al momento, gracias. Ya está: ${primera.al_pagar.toLowerCase()}.` },
+    { de: "nota", hora: "", texto: "Unos días después" },
+    { de: "negocio", hora: "17:40", texto: `Ya toca ${segunda.nombre.toLowerCase()} (${pesos(segunda.monto).replace(".00", "")}). En el mismo enlace lo pagas cuando quieras.` },
+    { de: "cliente", hora: "17:46", texto: "Listo, pagado. ¡Gracias!" },
+  ];
+}
+
+// Chat de ejemplo: se escribe solo cuando entra en pantalla; con movimiento reducido se muestra completo
+function ChatEjemplo({ ej }: { ej: Ejemplo }) {
+  const mensajes = useMemo(() => mensajesDe(ej), [ej]);
+  const caja = useRef<HTMLDivElement>(null);
+  const lista = useRef<HTMLDivElement>(null);
+  const reducido = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const [visibles, setVisibles] = useState(reducido ? mensajes.length : 0);
+  const [escribiendo, setEscribiendo] = useState(false);
+  const [activo, setActivo] = useState(false);
+
+  useEffect(() => {
+    const el = caja.current;
+    if (!el || reducido) return;
+    const obs = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setActivo(true); obs.disconnect(); } }, { threshold: 0.35 });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [reducido]);
+
+  useEffect(() => {
+    if (!activo || visibles >= mensajes.length) return;
+    const siguiente = mensajes[visibles];
+    const pausa = siguiente.de === "nota" ? 500 : 650;
+    setEscribiendo(siguiente.de !== "nota");
+    const t = setTimeout(() => { setEscribiendo(false); setVisibles((v) => v + 1); }, pausa + Math.min(siguiente.texto.length * 12, 900));
+    return () => clearTimeout(t);
+  }, [activo, visibles, mensajes]);
+
+  useEffect(() => {
+    const l = lista.current;
+    if (l) l.scrollTo({ top: l.scrollHeight, behavior: reducido ? "auto" : "smooth" });
+  }, [visibles, escribiendo, reducido]);
+
+  const quien = visibles < mensajes.length ? mensajes[visibles].de : null;
+  return (
+    <section className="chat-seccion" aria-labelledby="chat-titulo">
+      <div className="chat-texto">
+        <h2 id="chat-titulo">Así le llega a tu cliente</h2>
+        <p>
+          Desde tu panel mandas el enlace del pedido por WhatsApp. Tu cliente paga cada etapa en la app de su banco y tú
+          lo ves al instante, sin perseguir transferencias ni pedir capturas.
+        </p>
+        <ol className="chat-pasos">
+          <li>Creas el pedido y eliges las etapas.</li>
+          <li>Le mandas el enlace con un toque.</li>
+          <li>Cada pago se confirma solo y el pedido avanza.</li>
+        </ol>
+      </div>
+      <div className="telefono" ref={caja}>
+        <div className="telefono-cabeza">
+          <span className="telefono-avatar" aria-hidden="true">A</span>
+          <span><strong>Andrea</strong><small>{escribiendo && quien === "cliente" ? "escribiendo…" : "en línea"}</small></span>
+        </div>
+        <div className="telefono-chat" ref={lista} aria-live="polite">
+          {mensajes.slice(0, visibles).map((m, i) => m.de === "nota" ? (
+            <p key={i} className="burbuja-nota">{m.texto}</p>
+          ) : (
+            <div key={i} className={`burbuja ${m.de}`}>
+              <p>{m.texto}</p>
+              {m.enlace && (
+                <span className="burbuja-enlace">
+                  <strong>Pedido {m.enlace}</strong>
+                  <small>Ve el avance y paga con CoDi</small>
+                </span>
+              )}
+              <time>{m.hora}{m.de === "negocio" && <span className="leido" aria-hidden="true"> ✓✓</span>}</time>
+            </div>
+          ))}
+          {escribiendo && quien && quien !== "nota" && (
+            <div className={`burbuja escribiendo ${quien}`} aria-label="Escribiendo">
+              <span /><span /><span />
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }
