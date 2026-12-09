@@ -38,7 +38,7 @@ WooCommerce (plugin PHP)  ──HTTPS + token──▶  API Gateway (HTTP API)
 ### Cobro por etapas
 
 1. En el producto marcas "Cobrar por etapas" y un plan (`Anticipo:30, Avance:40, Liquidación:30`).
-2. Al comprar, el cliente paga el anticipo con CoDi. El pedido queda en **Pago por etapas**.
+2. Al comprar, el cliente paga el anticipo con CoDi. Si el carrito trae otras cosas (productos normales, envío), se cobran completas en el anticipo; solo se reparte lo que va por etapas. El pedido queda en **Pago por etapas**.
 3. Cuando avanzas, en el pedido das clic en **Cobrar Avance**: al cliente le llega un correo con su enlace.
 4. Al pagar la última etapa el pedido pasa a *Procesando* (`payment_complete`).
 

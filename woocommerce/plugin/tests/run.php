@@ -15,6 +15,9 @@ $m = Trama_Etapas::montos( '1000.01', Trama_Etapas::parsear( 'A:33.33, B:33.33, 
 $suma = array_sum( array_map( function ( $e ) { return round( $e['monto'] * 100 ); }, $m ) );
 revisar( 100001 == $suma, 'los montos siempre suman el total (redondeo en la última etapa)' );
 revisar( '333.30' === $m[0]['monto'], 'reparte en centavos' );
+// Carrito: mesa por etapas ($10,000) + sillas normales ($2,000) + envío ($500)
+$mix = Trama_Etapas::repartir( '12500.00', '10000.00', Trama_Etapas::parsear( 'Anticipo:30, Avance:40, Liquidación:30' ) );
+revisar( array( '5500.00', '4000.00', '3000.00' ) === array_column( $mix, 'monto' ), 'en carrito mixto solo se reparte lo que va por etapas; lo demás va en el anticipo' );
 
 $url = getenv( 'TRAMA_BACKEND' ) ?: 'http://127.0.0.1:8787';
 $sano = @file_get_contents( $url . '/v1/salud' );

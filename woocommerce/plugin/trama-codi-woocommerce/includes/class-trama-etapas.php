@@ -61,6 +61,38 @@ class Trama_Etapas {
 		return $salida;
 	}
 
+	/**
+	 * Solo lo que se vende por etapas se reparte en etapas; lo demás del pedido
+	 * (otros productos, envío, cargos) se cobra completo en la primera.
+	 */
+	public static function repartir( $total, $total_por_etapas, $plan ) {
+		$centavos_total = (int) round( (float) $total * 100 );
+		$centavos_etapa = min( $centavos_total, (int) round( (float) $total_por_etapas * 100 ) );
+		$etapas         = self::montos( $centavos_etapa / 100, $plan );
+		$resto          = $centavos_total - $centavos_etapa;
+		$etapas[0]['monto'] = number_format( ( round( $etapas[0]['monto'] * 100 ) + $resto ) / 100, 2, '.', '' );
+		return $etapas;
+	}
+
+	/** Etapas listas para mandar al backend, o array vacío si el pedido se paga de una vez. */
+	public static function etapas_de_pedido( $order ) {
+		$plan = self::plan_de_pedido( $order );
+		if ( ! $plan ) {
+			return array();
+		}
+		$por_etapas = 0.0;
+		foreach ( $order->get_items() as $item ) {
+			$producto = $item->get_product();
+			if ( $producto && $producto->get_parent_id() ) {
+				$producto = wc_get_product( $producto->get_parent_id() );
+			}
+			if ( self::plan_de_producto( $producto ) ) {
+				$por_etapas += (float) $item->get_total() + (float) $item->get_total_tax();
+			}
+		}
+		return self::repartir( $order->get_total(), $por_etapas, $plan );
+	}
+
 	public static function plan_de_producto( $producto ) {
 		if ( ! $producto || 'yes' !== $producto->get_meta( '_trama_por_etapas' ) ) {
 			return array();

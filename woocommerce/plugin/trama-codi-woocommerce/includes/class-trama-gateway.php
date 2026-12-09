@@ -140,9 +140,8 @@ class Trama_Gateway extends WC_Payment_Gateway {
 
 	public function process_payment( $order_id ) {
 		$order = wc_get_order( $order_id );
-		$plan  = Trama_Etapas::plan_de_pedido( $order );
-		$total = $order->get_total();
-		$etapas = $plan ? Trama_Etapas::montos( $total, $plan ) : array();
+		$total  = $order->get_total();
+		$etapas = Trama_Etapas::etapas_de_pedido( $order );
 		try {
 			Trama_Api::desde_ajustes()->crear_pedido( $order->get_id(), number_format( (float) $total, 2, '.', '' ), $etapas, get_bloginfo( 'name' ) );
 		} catch ( Exception $e ) {
