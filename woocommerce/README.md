@@ -62,8 +62,11 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 npm i -g aws-cdk
 cdk bootstrap        # una vez por cuenta/región
-cdk deploy           # imprime UrlApi
+cdk deploy -c codigo_registro=UN_CODIGO_TUYO   # imprime UrlApi
 ```
+
+Con `codigo_registro`, solo quien tenga ese código puede dar de alta tiendas (se pega una vez en los
+ajustes del plugin). Sin él, el alta queda abierta y solo la frena el límite de 1 petición/s de esa ruta.
 
 Luego sube `trama-codi-woocommerce.zip` (`./scripts/empaquetar.sh`) a tu WordPress y sigue el
 `readme.txt` del plugin.
