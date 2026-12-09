@@ -63,10 +63,15 @@ body {
   margin: 0; min-height: 100vh; overflow-x: clip;
   /* 60: negro cálido en degradado, con luces del acento (el 10) que cambian según lo que vende el negocio */
   background:
-    radial-gradient(56rem 32rem at 92% -6%, color-mix(in oklab, var(--acento) 42%, transparent), transparent 70%),
-    radial-gradient(44rem 30rem at -12% 38%, color-mix(in oklab, var(--acento) 22%, transparent), transparent 70%),
-    radial-gradient(50rem 28rem at 75% 100%, color-mix(in oklab, var(--acento) 18%, transparent), transparent 70%),
-    linear-gradient(165deg, #1d1815 0%, #141110 48%, #0d0b0a 100%);
+    radial-gradient(64rem 38rem at 92% -6%, color-mix(in oklab, var(--acento) 72%, transparent), transparent 72%),
+    radial-gradient(52rem 36rem at -10% 40%, color-mix(in oklab, var(--acento) 48%, transparent), transparent 72%),
+    radial-gradient(58rem 34rem at 78% 100%, color-mix(in oklab, var(--acento) 42%, transparent), transparent 72%),
+    /* crema amplio debajo del acento: más área, poca opacidad para que el texto claro siga leyéndose */
+    radial-gradient(100rem 64rem at 78% 46%, rgb(248 241 230 / 0.15), rgb(248 241 230 / 0.05) 50%, transparent 78%),
+    linear-gradient(165deg,
+      color-mix(in oklab, var(--acento) 26%, #1d1815) 0%,
+      color-mix(in oklab, var(--acento) 14%, #141110) 48%,
+      color-mix(in oklab, var(--acento) 20%, #0d0b0a) 100%);
   color: var(--tinta);
 }
 a { color: var(--verde); text-underline-offset: 3px; }
