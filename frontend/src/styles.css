@@ -48,7 +48,7 @@
   font-family: var(--fuente);
   font-size: 16px;
   color: var(--tinta);
-  background: var(--fondo);
+  background: #110e0c;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -61,15 +61,13 @@ html { transition: --acento 500ms ease; }
 * { box-sizing: border-box; }
 body {
   margin: 0; min-height: 100vh; overflow-x: clip;
-  /* 60: el fondo es un degradado teñido con el acento; cambia de color junto con lo que vende el negocio */
+  /* 60: negro cálido en degradado, con luces del acento (el 10) que cambian según lo que vende el negocio */
   background:
-    radial-gradient(60rem 34rem at 95% -5%, color-mix(in oklab, var(--acento) 34%, transparent), transparent 70%),
-    radial-gradient(48rem 32rem at -10% 40%, color-mix(in oklab, var(--acento) 20%, transparent), transparent 70%),
-    radial-gradient(56rem 30rem at 80% 95%, color-mix(in oklab, var(--acento) 16%, transparent), transparent 70%),
-    linear-gradient(165deg,
-      color-mix(in oklab, var(--acento) 20%, #fbf6ef) 0%,
-      color-mix(in oklab, var(--acento) 11%, #f8f2ea) 45%,
-      color-mix(in oklab, var(--acento) 15%, #f2eadf) 100%);
+    radial-gradient(56rem 32rem at 92% -6%, color-mix(in oklab, var(--acento) 42%, transparent), transparent 70%),
+    radial-gradient(44rem 30rem at -12% 38%, color-mix(in oklab, var(--acento) 22%, transparent), transparent 70%),
+    radial-gradient(50rem 28rem at 75% 100%, color-mix(in oklab, var(--acento) 18%, transparent), transparent 70%),
+    linear-gradient(165deg, #1d1815 0%, #141110 48%, #0d0b0a 100%);
+  color: var(--tinta);
 }
 a { color: var(--verde); text-underline-offset: 3px; }
 ::selection { background: var(--tinte-fuerte); color: var(--nogal); }
@@ -323,9 +321,10 @@ p, li { text-wrap: pretty; }
 .banda {
   margin-top: 2.5rem; padding: 0.5rem 1.75rem 1.9rem; border-radius: 28px;
   background:
-    radial-gradient(40rem 20rem at 100% 100%, color-mix(in oklab, var(--acento) 8%, transparent), transparent 70%),
-    linear-gradient(160deg, var(--arena-1), var(--arena-2));
-  border: 1px solid #e3d5c3;
+    radial-gradient(40rem 20rem at 100% 100%, color-mix(in oklab, var(--acento) 7%, transparent), transparent 70%),
+    linear-gradient(160deg, #f8f1e6, #efe4d3);
+  border: 1px solid rgb(255 255 255 / 0.5);
+  box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.6);
 }
 .banda .linea-ejemplo { margin-top: 1.25rem; border-top-color: #d6c5b0; }
 .banda .tarjeta { box-shadow: var(--sombra-2); }
@@ -597,10 +596,8 @@ p, li { text-wrap: pretty; }
 /* ---------- Responsivo ---------- */
 @media (max-width: 760px) {
   .hero { grid-template-columns: 1fr; gap: 2rem; padding-top: 1.25rem; }
-  .tipos { display: grid; grid-template-columns: 1fr 1fr; }
   .banda { padding: 0.25rem 1rem 1.25rem; border-radius: 22px; margin-inline: -0.5rem; }
-  .tipos-titulo { grid-column: 1 / -1; }
-  .tipo { min-height: 42px; }
+
   .hero-pila { margin-right: 0.6rem; }
   .hero-muestra { transform: none; }
 }
@@ -637,3 +634,69 @@ p, li { text-wrap: pretty; }
   .boton-principal:active:not(:disabled), .boton-secundario:active:not(:disabled), .boton-simular:active,
   .chip:active, .selector button:active, .pestanas button:not(.enlace):active { transform: none; }
 }
+
+/* ---------- Tema: fondo negro (60), crema (30), acento (10) ----------
+   Lo que va directo sobre el fondo usa texto claro; lo que va dentro de tarjetas y bandas crema
+   conserva la tinta oscura. El acento claro es el mismo color mezclado con blanco para que se lea sobre negro. */
+:root {
+  --sobre-fondo: #f6efe5;
+  --sobre-fondo-suave: rgb(246 239 229 / 0.74);
+  --sobre-fondo-tenue: rgb(246 239 229 / 0.6);
+  --acento-claro: color-mix(in oklab, var(--acento) 55%, white);
+  --borde-oscuro: rgb(246 239 229 / 0.14);
+}
+html { scrollbar-color: #3a322c #110e0c; }
+.logo { color: var(--sobre-fondo); }
+.encabezado-sitio nav a { color: var(--sobre-fondo-suave); }
+.encabezado-sitio nav a:hover { color: var(--sobre-fondo); }
+.encabezado-sitio :focus-visible, .tipos :focus-visible, .volver:focus-visible { outline-color: var(--acento-claro); }
+.pie { color: var(--sobre-fondo-tenue); border-top-color: var(--borde-oscuro); }
+.cargando { color: var(--sobre-fondo-suave); }
+
+.hero h1, .cliente > h1, .encabezado-panel h1 { color: var(--sobre-fondo); }
+.hero h1 em { color: var(--acento-claro); }
+.hero .subtitulo, .cliente > .subtitulo-izq { color: var(--sobre-fondo-suave); }
+.cliente > .meta { color: var(--sobre-fondo-suave); }
+.cliente > .meta strong { color: var(--acento-claro); }
+.hero .boton-secundario { background: rgb(246 239 229 / 0.08); color: var(--sobre-fondo); border-color: var(--borde-oscuro); box-shadow: none; }
+.hero .boton-secundario:hover:not(:disabled) { background: rgb(246 239 229 / 0.14); border-color: rgb(246 239 229 / 0.3); }
+.hero-muestra { box-shadow: 0 2px 4px rgb(0 0 0 / 0.2), 0 30px 60px -20px rgb(0 0 0 / 0.7); }
+.hero-pila::before { background: #e9dece; border-color: transparent; }
+.volver, .panel .texto-aviso { color: var(--acento-claro); }
+.cliente .etapa:not(:last-child)::before { background: var(--borde-oscuro); }
+.cliente .etapa.pendiente .etapa-cuerpo { background: rgb(255 253 250 / 0.9); border-style: solid; border-color: transparent; }
+.cliente .etapa.pendiente .etapa-marca { background: #2a2420; border-color: #4a3f37; color: var(--sobre-fondo-suave); }
+
+/* Carril de "¿Qué vendes?": deslizable, con flechas y bordes que se desvanecen */
+.tipos { display: grid; gap: 0.5rem; }
+.tipos-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.tipos-titulo { font-size: 0.86rem; font-weight: 600; color: var(--sobre-fondo-suave); }
+.tipos-titulo span { color: var(--sobre-fondo-tenue); font-weight: 450; }
+.tipos-flechas { display: flex; gap: 0.3rem; }
+.tipos-flechas button {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: rgb(246 239 229 / 0.08); border: 1px solid var(--borde-oscuro); color: var(--sobre-fondo);
+  transition: background-color 160ms ease, transform 160ms var(--ease-out);
+}
+.tipos-flechas button:active { transform: scale(0.94); }
+@media (hover: hover) and (pointer: fine) { .tipos-flechas button:hover { background: rgb(246 239 229 / 0.16); } }
+.tipos-carril {
+  display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); justify-content: start;
+  gap: 0.35rem; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 1.5rem;
+  padding: 2px 1.5rem 6px 1rem; margin-left: -1rem; scrollbar-width: none;
+  -webkit-mask: linear-gradient(90deg, transparent 0, #000 1rem, #000 calc(100% - 3rem), transparent);
+  mask: linear-gradient(90deg, transparent 0, #000 1rem, #000 calc(100% - 3rem), transparent);
+}
+.tipos-carril::-webkit-scrollbar { display: none; }
+.tipo {
+  scroll-snap-align: start; white-space: nowrap;
+  color: var(--sobre-fondo-suave); background: rgb(246 239 229 / 0.07); border-color: var(--borde-oscuro);
+}
+.tipo.activo { background: var(--acento); border-color: color-mix(in oklab, var(--acento) 70%, white); color: #fff; }
+@media (hover: hover) and (pointer: fine) {
+  .tipo:hover:not(.activo) { color: var(--sobre-fondo); border-color: color-mix(in oklab, var(--acento-claro) 60%, transparent); background: rgb(246 239 229 / 0.12); }
+}
+@media (max-width: 760px) {
+  .tipos-carril { margin-right: -1rem; padding-right: 2.5rem; }
+}
+@media (prefers-reduced-motion: reduce) { .tipos-carril { scroll-behavior: auto; } }
