@@ -1,0 +1,4 @@
+{
+  "app": "python3 app.py",
+  "watch": {"include": ["**"], "exclude": ["cdk.out", "tests", "**/__pycache__"]}
+}
