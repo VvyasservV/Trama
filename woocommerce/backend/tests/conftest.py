@@ -1,3 +1,4 @@
+import base64
 import os
 import secrets
 import time
@@ -15,7 +16,8 @@ from trama_wc.datos import Datos  # noqa: E402
 from trama_wc.logica import Servicio  # noqa: E402
 from trama_wc.pey import PeyError  # noqa: E402
 
-SECRETO_WH = "whsec_" + "MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+# Secreto de mentiras, nuevo en cada corrida (nada real va en el repo)
+SECRETO_WH = "whsec_" + base64.b64encode(os.urandom(24)).decode()
 
 
 class PeyFalso:

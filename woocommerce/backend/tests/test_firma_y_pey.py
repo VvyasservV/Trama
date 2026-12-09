@@ -1,5 +1,7 @@
 """Firma de webhooks y armado de peticiones a pey."""
+import base64
 import json
+import os
 import time
 from decimal import Decimal
 
@@ -40,7 +42,7 @@ def test_firma_invalida(cambio):
     elif cambio == "viejo":
         h = _headers(cuerpo, ts=int(time.time()) - 3600)
     elif cambio == "secreto":
-        h = _headers(cuerpo, secreto="whsec_" + "QUFBQUFBQUFBQUFBQUFBQUFBQUE=")
+        h = _headers(cuerpo, secreto="whsec_" + base64.b64encode(os.urandom(24)).decode())
     else:
         h = {}
     with pytest.raises(FirmaInvalida):

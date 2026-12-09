@@ -24,7 +24,7 @@ for k, v in {"AWS_DEFAULT_REGION": "us-east-1", "AWS_REGION": "us-east-1",
 import boto3  # noqa: E402
 from moto import mock_aws  # noqa: E402
 
-from tests.conftest import SECRETO_WH, PeyFalso, crear_tabla  # noqa: E402
+from tests.conftest import PeyFalso, crear_tabla  # noqa: E402
 from trama_wc import handlers  # noqa: E402
 from trama_wc.datos import Datos  # noqa: E402
 from trama_wc.firma import firmar  # noqa: E402
@@ -112,7 +112,7 @@ def main():
             def log_message(self, fmt, *args):
                 sys.stderr.write("[trama-local] " + fmt % args + "\n")
 
-        print(f"Backend local de Trama en http://127.0.0.1:{PUERTO}  (secreto de webhook para pruebas: {SECRETO_WH})",
+        print(f"Backend local de Trama en http://127.0.0.1:{PUERTO}",
               flush=True)
         ThreadingHTTPServer(("127.0.0.1", PUERTO), Manejador).serve_forever()
 

@@ -24,7 +24,7 @@ if ( ! $sano ) {
 }
 
 echo "\nIntegración con el backend local\n";
-$r = ( new Trama_Api( $url ) )->registrar_tienda( 'Carpintería Nogal', 'sk_prueba', 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', '' );
+$r = ( new Trama_Api( $url ) )->registrar_tienda( 'Carpintería Nogal', 'sk_prueba', 'whsec_' . base64_encode( random_bytes( 24 ) ), '' );
 revisar( ! empty( $r['token'] ) && ! empty( $r['webhook_url'] ), 'registra la tienda y recibe token y URL de webhook' );
 update_option( 'woocommerce_trama_codi_settings', array( 'api_url' => $url ) );
 update_option( 'trama_codi_token', $r['token'] );
