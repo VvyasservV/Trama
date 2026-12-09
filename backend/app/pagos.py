@@ -157,6 +157,17 @@ def cobro_vigente(etapa: Etapa) -> Cobro | None:
     return None
 
 
+def mensaje_error_pey(exc: PeyError) -> str:
+    """Traduce los errores de pey a algo que entienda quien paga (sin detalles internos)."""
+    texto = str(exc).lower()
+    if exc.tipo == "INVALID_STATE" or "codi enabled" in texto or "not active" in texto:
+        return ("Este negocio todavía está activando sus cobros con CoDi, así que por ahora no se puede pagar. "
+                "Intenta más tarde o avísale al negocio.")
+    if exc.status == 401 or exc.tipo in ("UNAUTHORIZED", "FORBIDDEN"):
+        return "El negocio tiene un problema con su conexión a pey. Avísale para que lo revise."
+    return "No pudimos generar el cobro con el banco. Intenta de nuevo."
+
+
 async def crear_cobro(db: Session, pey: ClientePey, cfg: Settings, etapa: Etapa, metodo: str,
                       telefono: str | None) -> Cobro:
     pedido = etapa.pedido
@@ -189,7 +200,7 @@ async def crear_cobro(db: Session, pey: ClientePey, cfg: Settings, etapa: Etapa,
             raise TramaError("Método de pago no válido")
     except PeyError as exc:
         log.error("Error creando cobro en pey: %s (%s) requestId=%s", exc, exc.tipo, exc.request_id)
-        raise TramaError("No pudimos generar el cobro con el banco. Intenta de nuevo.") from exc
+        raise TramaError(mensaje_error_pey(exc)) from exc
 
     cobro = Cobro(etapa=etapa, metodo=metodo, pey_id=pey_id, monto=monto,
                   expira=ahora() + timedelta(seconds=exp), qr_string=qr_string, qr_image=qr_image, num_ref=num_ref)

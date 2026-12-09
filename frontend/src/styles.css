@@ -730,3 +730,68 @@ html { scrollbar-color: #3a322c #110e0c; }
 .url-webhook code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.85rem; }
 .fila-formulario { display: flex; gap: 0.75rem; align-items: end; flex-wrap: wrap; }
 .fila-formulario .campo { flex: 1 1 220px; margin: 0; }
+
+/* ---------- Chat de ejemplo en la portada ---------- */
+.chat-seccion {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 3rem; align-items: center;
+  margin: 3.5rem 0 1rem;
+}
+.chat-texto h2 { color: var(--sobre-fondo); font-family: var(--fuente-titulo); font-size: clamp(1.6rem, 3.4vw, 2.2rem); letter-spacing: -0.015em; }
+.chat-texto p { color: var(--sobre-fondo-suave); font-size: 1.08rem; line-height: 1.6; max-width: 34rem; text-wrap: pretty; }
+.chat-pasos { color: var(--sobre-fondo); padding-left: 1.2rem; display: grid; gap: 0.5rem; margin: 1.25rem 0 0; }
+.chat-pasos li::marker { color: var(--acento-claro); font-weight: 600; }
+.telefono {
+  border-radius: 30px; padding: 8px; background: #0f0d0c;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 30px 60px -20px rgb(0 0 0 / 0.6);
+}
+.telefono-cabeza {
+  display: flex; gap: 0.7rem; align-items: center; padding: 0.75rem 0.9rem; border-radius: 22px 22px 0 0;
+  background: color-mix(in oklab, var(--acento) 70%, #10100f); color: #fff;
+}
+.telefono-cabeza span:last-child { display: grid; line-height: 1.2; }
+.telefono-cabeza small { opacity: 0.8; font-size: 0.78rem; }
+.telefono-avatar {
+  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 600;
+  background: rgb(255 255 255 / 0.18);
+}
+.telefono-chat {
+  height: 420px; overflow-y: auto; scrollbar-width: none; padding: 0.9rem 0.75rem; display: flex; flex-direction: column; gap: 0.45rem;
+  border-radius: 0 0 22px 22px;
+  background:
+    radial-gradient(20rem 14rem at 100% 0%, color-mix(in oklab, var(--acento) 16%, transparent), transparent 70%),
+    #f3ece2;
+}
+.telefono-chat::-webkit-scrollbar { display: none; }
+.burbuja {
+  max-width: 84%; padding: 0.5rem 0.65rem 0.3rem; border-radius: 14px; font-size: 0.92rem; line-height: 1.38;
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.08); animation: burbuja 260ms var(--ease-out) both;
+}
+.burbuja p { margin: 0; color: #2a211c; text-wrap: pretty; }
+.burbuja time { display: block; text-align: right; font-size: 0.7rem; color: #8a7f77; margin-top: 0.15rem; font-variant-numeric: tabular-nums; }
+.burbuja .leido { color: color-mix(in oklab, var(--acento) 80%, #2b6cb0); }
+.burbuja.negocio { align-self: flex-end; background: color-mix(in oklab, var(--acento) 16%, #fff); border-bottom-right-radius: 4px; transform-origin: bottom right; }
+.burbuja.cliente { align-self: flex-start; background: #fff; border-bottom-left-radius: 4px; transform-origin: bottom left; }
+.burbuja-enlace {
+  display: grid; margin-top: 0.45rem; padding: 0.45rem 0.6rem; border-radius: 9px;
+  background: rgb(255 255 255 / 0.75); border: 1px solid color-mix(in oklab, var(--acento) 28%, transparent);
+}
+.burbuja-enlace strong { font-size: 0.85rem; color: #2a211c; }
+.burbuja-enlace small { font-size: 0.76rem; color: #6f645c; }
+.burbuja-nota {
+  align-self: center; margin: 0.4rem 0; padding: 0.2rem 0.65rem; border-radius: 8px; font-size: 0.74rem;
+  background: rgb(255 255 255 / 0.75); color: #6f645c; animation: burbuja 200ms var(--ease-out) both;
+}
+.burbuja.escribiendo { display: flex; gap: 4px; padding: 0.7rem 0.8rem; }
+.burbuja.escribiendo span { width: 6px; height: 6px; border-radius: 50%; background: #9b8f86; animation: punto 1s ease-in-out infinite; }
+.burbuja.escribiendo span:nth-child(2) { animation-delay: 150ms; }
+.burbuja.escribiendo span:nth-child(3) { animation-delay: 300ms; }
+@keyframes burbuja { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@keyframes punto { 0%, 100% { opacity: 0.35; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+@media (max-width: 760px) {
+  .chat-seccion { grid-template-columns: 1fr; gap: 1.75rem; margin-top: 2.5rem; }
+  .telefono-chat { height: 380px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .burbuja, .burbuja-nota { animation: none; }
+  .burbuja.escribiendo span { animation: none; }
+}
