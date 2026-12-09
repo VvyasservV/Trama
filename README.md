@@ -8,6 +8,9 @@ importe pagado y saldo insoluto).
 
 Proyecto para el Hackatón México 2026.
 
+- Video demo (2:30): https://youtu.be/4yJpd7WA1LE
+- Demo en vivo: https://trama-it3f.onrender.com
+
 ## Cómo funciona
 
 1. El negocio crea el pedido en `/#/negocio` y lo divide en etapas (30/40/30, 50/50 o las que quiera).

@@ -53,13 +53,13 @@ https://trama-it3f.onrender.com
 
 ## Video (máximo 3 minutos)
 
-https://youtu.be/3EtjtCnrSvw (2:30, incluye un cobro real de $1 con CoDi desde BBVA)
+https://youtu.be/4yJpd7WA1LE (2:30, incluye un cobro real de $1 con CoDi desde BBVA)
 
 ## Instrucciones para probar (máximo 1000 palabras)
 
 **Como cliente (recorrido principal, 3 minutos):**
 
-1. Abre [URL de la demo].
+1. Abre https://trama-it3f.onrender.com.
 2. En "Pruébalo como cliente" escribe el código **[CODIGO_JURADO]** y haz clic en "Abrir pedido de
    muestra". Se crea un pedido de demostración: una mesa de nogal de $12,000 en tres etapas
    (anticipo $3,600, avance $4,800 y liquidación $3,600). Para que la prueba no cueste, cada etapa
