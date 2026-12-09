@@ -1,82 +1,73 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, pesos, type Config } from "./api";
 import { Check } from "./Cliente";
 
-type EtapaEjemplo = { nombre: string; nota: string; monto: number; al_pagar: string; estado: "hecho" | "toca" | "pendiente" };
+type EtapaEjemplo = { nombre: string; monto: number; al_pagar: string; nota: string; estado: "hecho" | "toca" | "pendiente" };
 type Ejemplo = { id: string; tipo: string; pedido: string; folio: string; color: string; etapas: EtapaEjemplo[] };
+// [giro, pedido, color de acento, etapas: [nombre, monto, estado que ve el cliente al pagar, nota mientras está pendiente]]
+type Giro = [string, string, string, [string, number, string, string?][]];
 
-// Pedidos de ejemplo para la portada; solo ilustran, no salen de la base de datos
-const EJEMPLOS: Ejemplo[] = [
-  {
-    id: "muebles", tipo: "Muebles", pedido: "Mesa de nogal", folio: "TR-001", color: "#9a3412",
-    etapas: [
-      { nombre: "Anticipo", nota: "Pagado con CoDi · En producción", monto: 3600, al_pagar: "En producción", estado: "hecho" },
-      { nombre: "Avance", nota: "Toca pagar", monto: 4800, al_pagar: "Lista para entregar", estado: "toca" },
-      { nombre: "Liquidación", nota: "Al entregar", monto: 3600, al_pagar: "Entregado", estado: "pendiente" },
-    ],
-  },
-  {
-    id: "foto", tipo: "Fotografía", pedido: "Boda en Valle de Bravo", folio: "TR-014", color: "#1f6b58",
-    etapas: [
-      { nombre: "Apartado", nota: "Pagado con CoDi · Fecha reservada", monto: 8400, al_pagar: "Fecha reservada", estado: "hecho" },
-      { nombre: "Día del evento", nota: "Toca pagar · en 2 partes", monto: 11200, al_pagar: "Evento cubierto", estado: "toca" },
-      { nombre: "Entrega", nota: "Al entregar las fotos", monto: 8400, al_pagar: "Fotos entregadas", estado: "pendiente" },
-    ],
-  },
-  {
-    id: "solar", tipo: "Instalaciones", pedido: "Paneles solares 6 kW", folio: "TR-027", color: "#1d4e78",
-    etapas: [
-      { nombre: "Anticipo", nota: "Pagado con CoDi · Material pedido", monto: 48000, al_pagar: "Material pedido", estado: "hecho" },
-      { nombre: "Instalación", nota: "Toca pagar · en 5 partes", monto: 38400, al_pagar: "Instalado", estado: "toca" },
-      { nombre: "Arranque", nota: "Al conectar", monto: 9600, al_pagar: "Funcionando", estado: "pendiente" },
-    ],
-  },
-  {
-    id: "fabrica", tipo: "Fabricación", pedido: "500 bolsas de lona con logo", folio: "TR-033", color: "#7a4f0a",
-    etapas: [
-      { nombre: "Anticipo", nota: "Pagado con CoDi · En producción", monto: 22500, al_pagar: "En producción", estado: "hecho" },
-      { nombre: "Liquidación", nota: "Toca pagar · en 3 partes", monto: 22500, al_pagar: "Lista para enviar", estado: "toca" },
-    ],
-  },
-  {
-    id: "remodelacion", tipo: "Remodelación", pedido: "Cocina integral", folio: "TR-041", color: "#4d5b1e",
-    etapas: [
-      { nombre: "Anticipo", nota: "Pagado con CoDi · Diseño aprobado", monto: 26000, al_pagar: "Diseño aprobado", estado: "hecho" },
-      { nombre: "Fabricación", nota: "Toca pagar · en 3 partes", monto: 20800, al_pagar: "En fabricación", estado: "toca" },
-      { nombre: "Instalación", nota: "Al instalar", monto: 5200, al_pagar: "Instalada", estado: "pendiente" },
-    ],
-  },
-  {
-    id: "joyeria", tipo: "Joyería", pedido: "Anillo de compromiso", folio: "TR-052", color: "#0e5e6f",
-    etapas: [
-      { nombre: "Apartado", nota: "Pagado con CoDi · Piedra apartada", monto: 7500, al_pagar: "Piedra apartada", estado: "hecho" },
-      { nombre: "Liquidación", nota: "Toca pagar · en 3 partes", monto: 17500, al_pagar: "Listo para recoger", estado: "toca" },
-    ],
-  },
-  {
-    id: "eventos", tipo: "Eventos", pedido: "Banquete para 120 personas", folio: "TR-063", color: "#8c1d3b",
-    etapas: [
-      { nombre: "Reservación", nota: "Pagado con CoDi · Fecha apartada", monto: 15000, al_pagar: "Fecha apartada", estado: "hecho" },
-      { nombre: "Menú confirmado", nota: "Toca pagar · en 4 partes", monto: 25000, al_pagar: "Menú confirmado", estado: "toca" },
-      { nombre: "Día del evento", nota: "El día del evento", monto: 10000, al_pagar: "Evento servido", estado: "pendiente" },
-    ],
-  },
-  {
-    id: "web", tipo: "Diseño web", pedido: "Tienda en línea", folio: "TR-078", color: "#374151",
-    etapas: [
-      { nombre: "Arranque", nota: "Pagado con CoDi · En diseño", monto: 9000, al_pagar: "En diseño", estado: "hecho" },
-      { nombre: "Diseño aprobado", nota: "Toca pagar · en 2 partes", monto: 12000, al_pagar: "En desarrollo", estado: "toca" },
-      { nombre: "Publicación", nota: "Al publicar", monto: 9000, al_pagar: "Publicada", estado: "pendiente" },
-    ],
-  },
+// Pedidos de ejemplo para la portada; solo ilustran, no salen de la base de datos.
+// La primera etapa aparece pagada, la segunda es la que toca y el resto quedan pendientes.
+const GIROS: Giro[] = [
+  ["Muebles", "Mesa de nogal", "#9a3412", [["Anticipo", 3600, "En producción"], ["Avance", 4800, "Lista para entregar"], ["Liquidación", 3600, "Entregado", "Al entregar"]]],
+  ["Fotografía", "Boda en Valle de Bravo", "#1f6b58", [["Apartado", 8400, "Fecha reservada"], ["Día del evento", 11200, "Evento cubierto"], ["Entrega", 8400, "Fotos entregadas", "Al entregar las fotos"]]],
+  ["Instalaciones", "Paneles solares 6 kW", "#1d4e78", [["Anticipo", 48000, "Material pedido"], ["Instalación", 38400, "Instalado"], ["Arranque", 9600, "Funcionando", "Al conectar"]]],
+  ["Fabricación", "500 bolsas de lona con logo", "#7a4f0a", [["Anticipo", 22500, "En producción"], ["Liquidación", 22500, "Lista para enviar"]]],
+  ["Remodelación", "Cocina integral", "#4d5b1e", [["Anticipo", 26000, "Diseño aprobado"], ["Fabricación", 20800, "En fabricación"], ["Instalación", 5200, "Instalada", "Al instalar"]]],
+  ["Joyería", "Anillo de compromiso", "#0e5e6f", [["Apartado", 7500, "Piedra apartada"], ["Liquidación", 17500, "Listo para recoger"]]],
+  ["Eventos", "Banquete para 120 personas", "#8c1d3b", [["Reservación", 15000, "Fecha apartada"], ["Menú confirmado", 25000, "Menú confirmado"], ["Día del evento", 10000, "Evento servido", "El día del evento"]]],
+  ["Diseño web", "Tienda en línea", "#374151", [["Arranque", 9000, "En diseño"], ["Diseño aprobado", 12000, "En desarrollo"], ["Publicación", 9000, "Publicada", "Al publicar"]]],
+  ["Herrería", "Portón eléctrico de 4 m", "#a33a2a", [["Anticipo", 11000, "En fabricación"], ["Instalación", 9000, "Instalado"], ["Motor", 6000, "Funcionando", "Al automatizar"]]],
+  ["Carpintería", "Clóset a la medida", "#6b4226", [["Anticipo", 9600, "Madera comprada"], ["Armado", 6400, "En armado"], ["Entrega", 4000, "Instalado", "Al instalar"]]],
+  ["Costura", "Vestido de novia a la medida", "#9d174d", [["Anticipo", 9000, "Telas compradas"], ["Primera prueba", 7500, "En confección"], ["Entrega", 4500, "Listo", "Última prueba"]]],
+  ["Pastelería", "Pastel de boda de 3 pisos", "#b45309", [["Apartado", 2400, "Fecha apartada"], ["Liquidación", 3600, "Entregado"]]],
+  ["Construcción", "Ampliación de una recámara", "#57534e", [["Anticipo", 60000, "Obra iniciada"], ["Obra negra", 54000, "Obra negra lista"], ["Acabados", 36000, "Terminada", "Al terminar"]]],
+  ["Hojalatería", "Restauración de un vocho", "#b91c1c", [["Anticipo", 15000, "En hojalatería"], ["Pintura", 12000, "Pintado"], ["Entrega", 8000, "Listo", "Al entregar"]]],
+  ["Tapicería", "Sala de 3 piezas", "#7c2d12", [["Anticipo", 6000, "Tela elegida"], ["Liquidación", 9000, "Entregada"]]],
+  ["Imprenta", "5,000 volantes y 10 lonas", "#0f766e", [["Anticipo", 3500, "Diseño aprobado"], ["Liquidación", 3500, "Impreso"]]],
+  ["Uniformes", "Uniformes para 40 personas", "#1e3a5f", [["Anticipo", 14000, "Tallas confirmadas"], ["Bordado", 10000, "Bordados"], ["Entrega", 4000, "Entregados", "Al entregar"]]],
+  ["Arquitectura", "Proyecto de casa habitación", "#334155", [["Anteproyecto", 25000, "Anteproyecto listo"], ["Proyecto ejecutivo", 45000, "Planos listos"], ["Permisos", 20000, "Licencia tramitada", "Al tramitar"]]],
+  ["Video", "Video institucional de 3 min", "#155e75", [["Preproducción", 12000, "Guion aprobado"], ["Grabación", 16000, "Grabado"], ["Edición", 12000, "Entregado", "Al entregar el corte final"]]],
+  ["Música", "Grupo versátil para boda", "#92400e", [["Apartado", 8000, "Fecha apartada"], ["Día del evento", 16000, "Tocado"]]],
+  ["Decoración", "Decoración de XV años", "#be185d", [["Apartado", 6000, "Fecha apartada"], ["Montaje", 12000, "Montado"]]],
+  ["Jardinería", "Jardín con riego automático", "#3f6212", [["Anticipo", 18000, "Material en obra"], ["Plantación", 14000, "Plantado"], ["Riego", 8000, "Funcionando", "Al probar el riego"]]],
+  ["Vidrio y aluminio", "Canceles y ventanas", "#0e7490", [["Medición", 12000, "Medidas tomadas"], ["Fabricación", 16000, "Fabricados"], ["Instalación", 8000, "Instalados", "Al instalar"]]],
+  ["Aire acondicionado", "3 minisplits instalados", "#0369a1", [["Anticipo", 30000, "Equipos pedidos"], ["Instalación", 15000, "Funcionando"]]],
+  ["Software", "App a la medida", "#1f2937", [["Arranque", 40000, "En diseño"], ["Primera versión", 60000, "En pruebas"], ["Lanzamiento", 50000, "Publicada", "Al publicar"]]],
+  ["Talavera", "Vajilla de 60 piezas", "#1d4ed8", [["Anticipo", 7200, "En el horno"], ["Liquidación", 10800, "Lista para enviar"]]],
+  ["Ortodoncia", "Tratamiento con brackets", "#0c4a6e", [["Colocación", 9000, "Brackets puestos"], ["Ajustes", 12000, "En tratamiento"], ["Retiro", 6000, "Terminado", "Al retirar"]]],
+  ["Cursos", "Diplomado de 4 módulos", "#155e3b", [["Inscripción", 4000, "Inscrito"], ["Módulos 1 y 2", 8000, "Cursando"], ["Módulos 3 y 4", 8000, "Terminado", "Al iniciar el módulo 3"]]],
+  ["Mudanzas", "Mudanza CDMX a Monterrey", "#78350f", [["Apartado", 9000, "Fecha apartada"], ["Carga", 13500, "En camino"], ["Entrega", 4500, "Entregada", "Al descargar"]]],
+  ["Taller mecánico", "Reparación de motor", "#991b1b", [["Diagnóstico", 2500, "Diagnosticado"], ["Refacciones", 9500, "En reparación"], ["Entrega", 6000, "Listo", "Al probarlo"]]],
+  ["Impresión 3D", "50 prototipos de pieza", "#047857", [["Anticipo", 6000, "Modelo aprobado"], ["Liquidación", 6000, "Impresos"]]],
+  ["Invernaderos", "Invernadero de 500 m²", "#365314", [["Anticipo", 70000, "Estructura pedida"], ["Montaje", 56000, "Montado"], ["Cubierta", 14000, "Listo para sembrar", "Al cubrir"]]],
+  ["Tatuajes", "Tatuaje de espalda completa", "#27272a", [["Diseño", 3000, "Diseño listo"], ["Sesión 1", 5000, "Línea hecha"], ["Sesión 2", 5000, "Terminado", "En la última sesión"]]],
+  ["Traducción", "Traducción de un libro", "#7f1d1d", [["Anticipo", 12000, "En traducción"], ["Entrega", 18000, "Entregado"]]],
 ];
+
+const EJEMPLOS: Ejemplo[] = GIROS.map(([tipo, pedido, color, etapas], g) => ({
+  id: tipo, tipo, pedido, color, folio: `TR-${String(1 + g * 7).padStart(3, "0")}`,
+  etapas: etapas.map(([nombre, monto, al_pagar, nota], i) => ({
+    nombre, monto, al_pagar,
+    estado: i === 0 ? "hecho" : i === 1 ? "toca" : "pendiente",
+    nota: i === 0 ? `Pagado con CoDi · ${al_pagar}` : i === 1 ? "Toca pagar" : nota ?? "Al entregar",
+  })),
+}));
 
 export default function Inicio({ config }: { config: Config }) {
   const [tipo, setTipo] = useState(0);
   const ej = EJEMPLOS[tipo];
+  const limite = Number(config.limite_cobro) || 8000;
   const total = ej.etapas.reduce((a, e) => a + e.monto, 0);
   const pagado = ej.etapas.filter((e) => e.estado === "hecho").reduce((a, e) => a + e.monto, 0);
   const [codigo, setCodigo] = useState("");
+  const carril = useRef<HTMLDivElement>(null);
+  const suave = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const mover = (dir: number) => {
+    const c = carril.current;
+    if (c) c.scrollBy({ left: dir * c.clientWidth * 0.8, behavior: suave() ? "smooth" : "auto" });
+  };
 
   // El acento (el 10% de la paleta) vive en <html> para que lo tome toda la página; al salir de la portada se quita
   useEffect(() => {
@@ -126,14 +117,26 @@ export default function Inicio({ config }: { config: Config }) {
         </div>
 
         <div className="hero-lado entrada" style={{ animationDelay: "90ms" }}>
-          <div className="tipos" role="radiogroup" aria-label="¿Qué vendes?">
-            <span className="tipos-titulo" aria-hidden="true">¿Qué vendes?</span>
-            {EJEMPLOS.map((e, i) => (
-              <button key={e.id} type="button" role="radio" aria-checked={i === tipo}
-                className={`tipo${i === tipo ? " activo" : ""}`} onClick={() => setTipo(i)}>
-                {e.tipo}
-              </button>
-            ))}
+          <div className="tipos">
+            <div className="tipos-cabeza">
+              <span className="tipos-titulo" id="tipos-titulo">¿Qué vendes? <span>{EJEMPLOS.length} giros</span></span>
+              <div className="tipos-flechas">
+                <button type="button" aria-label="Ver giros anteriores" onClick={() => mover(-1)}>
+                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                </button>
+                <button type="button" aria-label="Ver más giros" onClick={() => mover(1)}>
+                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                </button>
+              </div>
+            </div>
+            <div className="tipos-carril" ref={carril} role="radiogroup" aria-labelledby="tipos-titulo">
+              {EJEMPLOS.map((e, i) => (
+                <button key={e.id} type="button" role="radio" aria-checked={i === tipo}
+                  className={`tipo${i === tipo ? " activo" : ""}`} onClick={() => setTipo(i)}>
+                  {e.tipo}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="hero-pila">
             <div className="hero-muestra" aria-live="polite">
@@ -146,7 +149,7 @@ export default function Inicio({ config }: { config: Config }) {
                   {ej.etapas.map((et, i) => (
                     <li key={et.nombre} className={et.estado}>
                       <span className="muestra-marca" aria-hidden="true">{et.estado === "hecho" ? <Check dibujar /> : i + 1}</span>
-                      <span>{et.nombre}<small>{et.nota}</small></span>
+                      <span>{et.nombre}<small>{et.estado === "toca" && et.monto > limite ? `${et.nota} · en ${Math.ceil(et.monto / limite)} partes` : et.nota}</small></span>
                       <span>{pesos(et.monto).replace(".00", "")}</span>
                     </li>
                   ))}
