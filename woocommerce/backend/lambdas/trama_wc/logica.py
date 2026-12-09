@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Callable
@@ -304,11 +306,8 @@ class Servicio:
                     {"transaccion": tx["id"], "monto": monto, "motivo": motivo})
             else:
                 etapa["pagado"] = Decimal(str(etapa["pagado"])) + monto
-                etapa["estado"] = "pagada"
-                siguiente = next((e for e in p["etapas"] if int(e["orden"]) == int(etapa["orden"]) + 1), None)
                 # La siguiente etapa espera a que la tienda la habilite (ej. al terminar producción)
-                if siguiente is not None and siguiente["estado"] == "pendiente" and not siguiente.get("cobro"):
-                    pass
+                etapa["estado"] = "pagada"
             try:
                 self.d.guardar_pedido(p)
                 break
@@ -380,8 +379,6 @@ class Servicio:
         tienda = self.d.tienda(tid)
         if not tienda or not tienda.get("aviso_url") or not self.avisador:
             return
-        import json
-        import time
         cuerpo = json.dumps({"pedido": ref, "evento": evento, "ts": int(time.time())}).encode()
         secreto = self.d.descifrar(tienda["aviso_secreto"], tid)
         firma = hmac.new(secreto.encode(), cuerpo, hashlib.sha256).hexdigest()
