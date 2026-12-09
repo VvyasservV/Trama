@@ -1,0 +1,23 @@
+.trama-pago{max-width:420px;margin:1.5rem auto;padding:1.5rem;border-radius:16px;background:#111;color:#f5efe3;text-align:center;font-size:15px}
+.trama-pago h2{color:#f5efe3;margin:0 0 .25rem;font-size:1.5rem}
+.trama-etapa{color:#e8b04a;font-weight:600;margin:0 0 1rem}
+.trama-qr{background:#f5efe3;border-radius:12px;padding:12px;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;color:#111}
+.trama-qr img{display:block;max-width:100%;height:auto}
+.trama-qr code{word-break:break-all;font-size:11px}
+.trama-estado{margin:1rem 0 .5rem;font-weight:600}
+.trama-pasos{text-align:left;margin:0 0 1rem 1.25rem;opacity:.85}
+.trama-push{text-align:left;margin:0 0 1rem}
+.trama-push summary{cursor:pointer;color:#e8b04a}
+.trama-push form{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem}
+.trama-push label{width:100%}
+.trama-push input{flex:1;min-width:0;padding:.5rem;border-radius:8px;border:0}
+.trama-lista{list-style:none;margin:0;padding:0;display:flex;gap:.25rem;flex-wrap:wrap;justify-content:center}
+.trama-lista li{padding:.25rem .6rem;border-radius:999px;background:#2a2a2a;font-size:13px}
+.trama-lista li.trama-pagada{background:#2e6b3f}
+.trama-lista li.trama-por_cobrar{background:#e8b04a;color:#111}
+.trama-cargando{width:32px;height:32px;border:3px solid #ccc;border-top-color:#111;border-radius:50%;animation:trama-gira 1s linear infinite}
+.trama-palomita{font-size:96px;color:#2e6b3f;animation:trama-entra .4s ease-out}
+.trama-plan{font-size:.9em;opacity:.85}
+@keyframes trama-gira{to{transform:rotate(360deg)}}
+@keyframes trama-entra{from{transform:scale(.4);opacity:0}}
+@media (prefers-reduced-motion:reduce){.trama-cargando,.trama-palomita{animation:none}}
