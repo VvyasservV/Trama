@@ -108,7 +108,7 @@ class Datos:
     def cobro_por_pey(self, pey_id: str) -> dict | None:
         r = self.tabla.query(IndexName="gsi1", KeyConditionExpression=Key("gsi1pk").eq(f"PEY#{pey_id}"), Limit=1)
         items = r.get("Items", [])
-        return self.cobro(items[0]["cid"]) if items else None
+        return self._get(items[0]["pk"]) if items else None  # el índice solo trae las llaves
 
     def cerrar_cobro(self, cid: str, estado: str) -> None:
         """Saca el cobro del índice de pendientes."""
