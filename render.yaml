@@ -1,6 +1,7 @@
 # Despliegue en Render: New + > Blueprint > conecta este repo.
 # Las variables marcadas sync: false se capturan a mano en el panel de Render.
-# "starter" no se duerme (el plan gratis tarda ~1 min en despertar, mal para el jurado).
+# Plan gratis: se duerme tras 15 min sin visitas y tarda ~1 min en despertar.
+# Si hace falta que siempre responda rápido, cambia "plan" a starter (pide tarjeta en Render).
 # OJO: el Postgres gratis de Render expira a los 30 días y la demo debe vivir hasta el 31 de enero.
 # Opciones: cambiar "plan" de la base a uno pagado, o borrar la sección databases y poner en
 # DATABASE_URL la URL de un Postgres gratis de Neon o Supabase.
@@ -9,7 +10,7 @@ services:
     name: trama
     runtime: docker
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     healthCheckPath: /api/salud
     envVars:
       - key: PEY_MODE
