@@ -36,9 +36,12 @@ saldo anterior, importe pagado y saldo insoluto), y exporta todo a Excel para su
 - Si un pago no aplica (repetido, incompleto o de otra moneda), queda registrado para devolverlo por
   SPEI con la CLABE del pagador que envía pey, guardada cifrada.
 
-Trama es un sistema de gestión de un solo comercio: cada negocio lo usa con sus propias credenciales
-de pey, así que no cobra a nombre de terceros ni concentra pagos de otros negocios. El dinero va directo de la cuenta del cliente a la del negocio, sin intermediarios, al instante y
-sin comisión. Un panel muestra lo cobrado y lo pendiente, cuánto tarda un cliente en pagar desde que
+Cualquier negocio puede registrarse en Trama con su propia llave de pey y su propio secreto de
+webhook. Trama solo orquesta los cobros: no cobra a nombre de terceros, no concentra ni retiene
+fondos. El dinero va directo de la cuenta del cliente a la del negocio, sin intermediarios, al
+instante y sin comisión. pey confirmó por escrito (Ramón Orraca, 8 de diciembre de 2026) que este
+esquema "es correcto y cumple con las reglas" mientras cada negocio use su propia API key y el dinero
+no pase por nosotros. Un panel muestra lo cobrado y lo pendiente, cuánto tarda un cliente en pagar desde que
 le toca y cuánto habría costado cobrar con tarjeta.
 
 Trama no timbra CFDI: entrega los datos del complemento para que el negocio lo emita con su
@@ -46,7 +49,7 @@ sistema de facturación.
 
 ## Demo pública
 
-[URL de Render o de tu servidor]
+https://trama-it3f.onrender.com
 
 ## Video (máximo 3 minutos)
 

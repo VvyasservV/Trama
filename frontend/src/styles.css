@@ -706,6 +706,31 @@ html { scrollbar-color: #3a322c #110e0c; }
 }
 @media (prefers-reduced-motion: reduce) { .tipos-carril { scroll-behavior: auto; } }
 
+/* ---------- Acceso y cuenta de negocios registrados ---------- */
+.acceso-selector { display: flex; margin-bottom: 1.1rem; }
+.acceso-selector button { flex: 1; }
+.panel-login .gris { margin-top: -0.2rem; }
+.panel-login form { margin-top: 0.75rem; }
+.panel-login .campo .letra-chica { display: block; margin-top: 0.35rem; font-weight: 400; }
+.aviso-pendiente {
+  display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; justify-content: space-between;
+  margin: 0 0 1rem; padding: 0.7rem 1rem; border-radius: var(--radio-chico);
+  background: var(--ambar-fondo); color: var(--ambar); font-size: 0.92rem;
+}
+.resumen-encabezado { margin: 0.5rem 0 0.75rem; }
+.resumen-encabezado h2 { color: var(--sobre-fondo); margin: 0; }
+.datos-cuenta { display: grid; grid-template-columns: auto 1fr; gap: 0.45rem 1.25rem; margin: 0; }
+.datos-cuenta dt { color: var(--gris); font-size: 0.9rem; }
+.datos-cuenta dd { margin: 0; overflow-wrap: anywhere; }
+.pasos-webhook { padding-left: 1.2rem; margin: 0 0 1rem; display: grid; gap: 0.6rem; }
+.url-webhook {
+  display: flex; gap: 0.5rem; align-items: center; margin-top: 0.35rem; padding: 0.45rem 0.6rem;
+  background: var(--fondo-hundido); border-radius: var(--radio-chico);
+}
+.url-webhook code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.85rem; }
+.fila-formulario { display: flex; gap: 0.75rem; align-items: end; flex-wrap: wrap; }
+.fila-formulario .campo { flex: 1 1 220px; margin: 0; }
+
 /* ---------- Chat de ejemplo en la portada ---------- */
 .chat-seccion {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 3rem; align-items: center;

@@ -46,6 +46,8 @@ const GIROS: Giro[] = [
   ["Traducción", "Traducción de un libro", "#7f1d1d", [["Anticipo", 12000, "En traducción"], ["Entrega", 18000, "Entregado"]]],
 ];
 
+export const NOMBRES_GIROS = GIROS.map(([tipo]) => tipo);
+
 const EJEMPLOS: Ejemplo[] = GIROS.map(([tipo, pedido, color, etapas], g) => ({
   id: tipo, tipo, pedido, color, folio: `TR-${String(1 + g * 7).padStart(3, "0")}`,
   etapas: etapas.map(([nombre, monto, al_pagar, nota], i) => ({

@@ -8,9 +8,18 @@ export default function Privacidad() {
       <h2>Quién es responsable</h2>
       <p>
         Trama es un sistema de gestión de pedidos desarrollado por Yasser Cruz Miranda para el Hackatón México 2026.
-        Cada negocio que usa Trama cobra con su propia cuenta de pey y es responsable de los datos de sus clientes.
-        Para dudas escribe al correo de contacto publicado en la entrega del proyecto.
+        Cualquier negocio puede registrarse y cobrar con su propia cuenta de pey.
       </p>
+      <ul>
+        <li>
+          <strong>Si eres cliente de un negocio:</strong> el responsable de tus datos es el negocio que te vendió (su nombre
+          aparece en tu pedido). Trama solo los guarda y procesa por encargo de ese negocio para mostrarte el pedido y cobrarlo.
+        </li>
+        <li>
+          <strong>Si registras tu negocio:</strong> Trama es responsable de los datos de tu cuenta, que se describen abajo.
+        </li>
+      </ul>
+      <p>Para dudas escribe al correo de contacto publicado en la entrega del proyecto.</p>
 
       <h2>Qué datos tratamos y para qué</h2>
       <ul>
@@ -23,24 +32,53 @@ export default function Privacidad() {
         <li><strong>Factura:</strong> si el negocio sube el XML del pedido, guardamos UUID, RFC, total y método de pago para calcular los complementos de pago.</li>
       </ul>
 
+      <h2>Datos de los negocios registrados</h2>
+      <ul>
+        <li><strong>Nombre del negocio, giro y correo:</strong> para identificar tu cuenta, dejarte entrar y mostrar tu nombre a tus clientes.</li>
+        <li><strong>Contraseña:</strong> no la guardamos; solo guardamos una huella cifrada (hash) que no se puede revertir.</li>
+        <li>
+          <strong>API key de pey y secreto del webhook:</strong> se guardan cifrados y solo se usan para crear tus cobros y
+          confirmar tus pagos en pey. Nadie, ni tú, los puede volver a ver desde Trama.
+        </li>
+        <li>
+          Tus pedidos, pagos y métricas solo los ves tú; ningún otro negocio tiene acceso a ellos.
+        </li>
+      </ul>
+
       <h2>Cuánto tiempo los guardamos</h2>
       <ul>
         <li>La CLABE se guarda cifrada y se borra al completar una devolución o a los 30 días.</li>
         <li>Los pedidos y registros de cobro se conservan mientras el negocio los necesite para aclaraciones y obligaciones fiscales.</li>
         <li>La página pública de un pedido solo muestra tu primer nombre; quien tenga el enlace puede verla.</li>
+        <li>Los datos de la cuenta de un negocio se conservan mientras la cuenta exista; si pides darla de baja, se borran junto con tu llave de pey.</li>
       </ul>
 
       <h2>Con quién compartimos datos</h2>
-      <p>Con pey, que procesa el cobro CoDi, y con el proveedor donde corre el servidor. Nadie más.</p>
+      <p>
+        Con pey, que procesa el cobro CoDi con la llave de cada negocio, y con el proveedor donde corre el servidor.
+        No vendemos ni compartimos datos con nadie más.
+      </p>
 
       <h2>Tus derechos</h2>
-      <p>Puedes pedir acceso, rectificación, cancelación u oposición (derechos ARCO) al negocio o al correo de contacto.</p>
+      <p>
+        Puedes pedir acceso, rectificación, cancelación u oposición (derechos ARCO) conforme a la Ley Federal de Protección
+        de Datos Personales en Posesión de los Particulares. Si eres cliente, pídelo al negocio que te vendió; si eres un
+        negocio registrado, al correo de contacto. También puedes pedir ahí que se borre tu cuenta.
+      </p>
 
       <h2>Condiciones</h2>
       <ul>
         <li>El dinero va directo de tu cuenta a la del negocio; Trama no recibe ni retiene pagos.</li>
         <li>Si pagaste dos veces o algo salió mal, el negocio te devuelve el dinero por transferencia a la cuenta desde la que pagaste.</li>
         <li>Los datos para complementos de pago son una ayuda; no sustituyen la revisión de un contador ni el timbrado del CFDI.</li>
+      </ul>
+
+      <h2>Condiciones para negocios</h2>
+      <ul>
+        <li>Usas tu propia cuenta de pey y aceptas sus condiciones; Trama no es parte de esa relación ni de lo que vendes.</li>
+        <li>Eres responsable de lo que vendes, de dar a tus clientes tu propio aviso de privacidad y de devolver pagos que no correspondan.</li>
+        <li>Cuida tu contraseña. Si crees que alguien entró a tu cuenta, cambia tu API key en pey y avísanos.</li>
+        <li>Trama es un proyecto de hackatón: se ofrece tal cual, sin garantía de disponibilidad, y una cuenta se puede suspender si se usa para fraude o actividades ilícitas.</li>
       </ul>
       <p><a href="#/">← Volver</a></p>
     </article>

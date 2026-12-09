@@ -22,13 +22,14 @@ from standardwebhooks.webhooks import Webhook, WebhookVerificationError
 from .cfdi.muestras import cfdi_xml
 from .cfdi.parser import CfdiError, parse_cfdi
 from .config import Settings, get_settings
-from .db import CERO, Cobro, Etapa, Factura, Pago, Pedido, ahora, crear_motor
+from .cuentas import Cuenta, emitir_sesion, entrar, leer_sesion, registrar
+from .db import CERO, Cobro, Etapa, Factura, Negocio, Pago, Pedido, ahora, crear_motor
 from .excel import exportar
 from .pagos import (
     EtapaIn, TramaError, agregar_nota, comision_tarjeta, crear_cobro, crear_pedido, crear_pedido_demo,
     estado_pedido, habilitar_etapa, procesar_evento, revisar_cobro,
 )
-from .pey import PeyError, PeyHttp, PeySimulado
+from .pey import ClientePey, PeyError, PeyHttp, PeySimulado
 from .rep import complementos, revisar_factura
 from .storage import Cifrador
 
@@ -54,6 +55,23 @@ class Estado:
                 if not valor:
                     raise RuntimeError(f"Falta {nombre} para el modo live")
         self.webhook = Webhook(secreto)
+        self._pey_negocios: dict[int, ClientePey] = {}
+
+    def pey_de(self, negocio: Negocio | None) -> ClientePey:
+        """Cliente de pey del negocio dueño del pedido (cada negocio cobra con su propia llave)."""
+        if negocio is None or self.cfg.es_mock:
+            return self.pey
+        if negocio.id not in self._pey_negocios:
+            if not negocio.pey_api_key_cifrada:
+                raise TramaError("Este negocio todavía no configura su llave de pey")
+            llave = self.cifrador.descifrar_texto(negocio.pey_api_key_cifrada)
+            self._pey_negocios[negocio.id] = PeyHttp(llave, self.cfg.pey_base_url, "")
+        return self._pey_negocios[negocio.id]
+
+    def webhook_de(self, negocio: Negocio) -> Webhook | None:
+        if not negocio.webhook_secreto_cifrado:
+            return None
+        return Webhook(self.cifrador.descifrar_texto(negocio.webhook_secreto_cifrado))
 
 
 # ---------------------------------------------------------------- esquemas
@@ -82,6 +100,23 @@ class TextoEntrada(BaseModel):
 
 class CodigoEntrada(BaseModel):
     codigo: str = Field(max_length=100)
+
+
+class RegistroEntrada(BaseModel):
+    nombre: str = Field(max_length=120)
+    giro: str = Field("", max_length=60)
+    correo: str = Field(max_length=254)
+    clave: str = Field(max_length=200)
+    pey_api_key: str = Field("", max_length=500)
+
+
+class EntrarEntrada(BaseModel):
+    correo: str = Field(max_length=254)
+    clave: str = Field(max_length=200)
+
+
+class SecretoEntrada(BaseModel):
+    secreto: str = Field(max_length=500)
 
 
 def _monto(texto: str) -> Decimal:
@@ -120,7 +155,7 @@ def _pedido_json(p: Pedido, cfg: Settings, publico: bool) -> dict:
         "demo": p.demo,
         "precio_demo": str(cfg.precio_demo_mxn) if p.demo else None,
         "creado": p.creado.isoformat(),
-        "negocio": cfg.negocio_nombre,
+        "negocio": p.negocio.nombre if p.negocio else cfg.negocio_nombre,
         "etapas": [
             {
                 "orden": e.orden, "nombre": e.nombre, "al_pagar": e.al_pagar, "monto": str(e.monto),
@@ -193,12 +228,27 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         with estado.Sesion() as db:
             yield db
 
-    def negocio_dep(request: Request):
-        if not cfg.negocio_token:
-            raise HTTPException(503, "Configura NEGOCIO_TOKEN para usar el panel")
+    def negocio_dep(request: Request) -> Cuenta:
+        """El negocio principal entra con NEGOCIO_TOKEN; los registrados, con su sesión."""
         token = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
-        if not secrets.compare_digest(token.encode(), cfg.negocio_token.encode()):
-            raise HTTPException(401, "Contraseña incorrecta")
+        if not token:
+            raise HTTPException(401, "Falta la contraseña")
+        if cfg.negocio_token and secrets.compare_digest(token.encode(), cfg.negocio_token.encode()):
+            return Cuenta(None, cfg.negocio_nombre)
+        negocio_id = leer_sesion(estado.cifrador, token)
+        if negocio_id is not None:
+            with estado.Sesion() as db:
+                n = db.get(Negocio, negocio_id)
+                if n:
+                    return Cuenta(n.id, n.nombre)
+        raise HTTPException(401, "Contraseña incorrecta o sesión vencida")
+
+    def de_cuenta(cuenta: Cuenta):
+        """Filtro de pedidos que le tocan a esta cuenta."""
+        return Pedido.negocio_id.is_(None) if cuenta.id is None else Pedido.negocio_id == cuenta.id
+
+    def es_de(p: Pedido, cuenta: Cuenta) -> bool:
+        return p.negocio_id == cuenta.id
 
     def por_token(db, token: str) -> Pedido:
         p = db.scalar(select(Pedido).where(Pedido.token == token))
@@ -206,11 +256,17 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "No encontramos ese pedido")
         return p
 
-    def por_id(db, pedido_id: int) -> Pedido:
+    def por_id(db, pedido_id: int, cuenta: Cuenta) -> Pedido:
         p = db.get(Pedido, pedido_id)
-        if not p:
+        if not p or not es_de(p, cuenta):
             raise HTTPException(404, "No encontramos ese pedido")
         return p
+
+    def pago_de(db, pago_id: int, cuenta: Cuenta) -> Pago:
+        pago = db.get(Pago, pago_id)
+        if not pago or not es_de(pago.cobro.etapa.pedido, cuenta):
+            raise HTTPException(404, "pago no existe")
+        return pago
 
     def etapa_de(p: Pedido, orden: int) -> Etapa:
         e = next((e for e in p.etapas if e.orden == orden), None)
@@ -221,7 +277,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     async def refrescar(db, p: Pedido) -> None:
         for e in p.etapas:
             if e.cobros:
-                await revisar_cobro(db, estado.pey, estado.cifrador, e.cobros[-1])
+                await revisar_cobro(db, estado.pey_de(p.negocio), estado.cifrador, e.cobros[-1])
         db.refresh(p)
 
     def guardar_factura(db, p: Pedido, c) -> list[str]:
@@ -254,7 +310,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     @app.post("/api/p/{token}/etapas/{orden}/cobro")
     async def pagar_etapa(token: str, orden: int, datos: CobroEntrada, db=Depends(db_dep)):
         p = por_token(db, token)
-        await crear_cobro(db, estado.pey, cfg, etapa_de(p, orden), datos.metodo, datos.telefono)
+        await crear_cobro(db, estado.pey_de(p.negocio), cfg, etapa_de(p, orden), datos.metodo, datos.telefono)
         db.refresh(p)
         return _pedido_json(p, cfg, publico=True)
 
@@ -299,6 +355,41 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         log.info("Webhook %s: %s", headers.get("webhook-id"), resultado)
         return {"ok": True, "resultado": resultado}
 
+    @app.post("/api/webhooks/pey/{negocio_id}")
+    async def webhook_pey_negocio(negocio_id: int, request: Request, db=Depends(db_dep)):
+        """Webhook de un negocio registrado: se verifica con el secreto de ese negocio."""
+        negocio = db.get(Negocio, negocio_id)
+        verificador = estado.webhook_de(negocio) if negocio else None
+        if verificador is None:
+            raise HTTPException(404, "webhook no configurado")
+        cuerpo = await request.body()
+        headers = {k.lower(): v for k, v in request.headers.items()}
+        try:
+            evento = verificador.verify(cuerpo, headers)
+        except WebhookVerificationError:
+            log.warning("Webhook con firma inválida (negocio %s)", negocio_id)
+            raise HTTPException(401, "firma inválida")
+        try:
+            resultado = await procesar_evento(db, estado.pey_de(negocio), estado.cifrador, headers["webhook-id"], evento)
+        except PeyError as exc:
+            log.warning("No se pudo confirmar el webhook %s: %s", headers.get("webhook-id"), exc)
+            return JSONResponse({"ok": False}, status_code=503)
+        log.info("Webhook %s (negocio %s): %s", headers.get("webhook-id"), negocio_id, resultado)
+        return {"ok": True, "resultado": resultado}
+
+    # ----- cuentas de negocio
+    @app.post("/api/negocios/registro")
+    def registro(datos: RegistroEntrada, db=Depends(db_dep)):
+        n = registrar(db, estado.cifrador, nombre=datos.nombre, giro=datos.giro, correo=datos.correo,
+                      clave=datos.clave, pey_api_key=datos.pey_api_key, llave_obligatoria=not cfg.es_mock)
+        log.info("Se registró el negocio %s", n.id)
+        return {"token": emitir_sesion(estado.cifrador, n.id), "nombre": n.nombre}
+
+    @app.post("/api/negocios/entrar")
+    def iniciar_sesion(datos: EntrarEntrada, db=Depends(db_dep)):
+        n = entrar(db, datos.correo, datos.clave)
+        return {"token": emitir_sesion(estado.cifrador, n.id), "nombre": n.nombre}
+
     if cfg.es_mock:
         @app.post("/api/simulador/pagar/{cobro_id}")
         async def simular_pago(cobro_id: int, db=Depends(db_dep)):
@@ -316,50 +407,77 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             return {"ok": True, "resultado": await procesar_evento(db, estado.pey, estado.cifrador, msg_id, verificado)}
 
     # ----- negocio
-    neg = [Depends(negocio_dep)]
+    @app.get("/api/negocio/cuenta")
+    def cuenta_actual(cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        if cuenta.id is None:
+            return {"nombre": cuenta.nombre, "principal": True, "giro": "", "correo": None,
+                    "webhook_ruta": "/api/webhooks/pey", "webhook_listo": True, "llave_lista": True}
+        n = db.get(Negocio, cuenta.id)
+        return {"nombre": n.nombre, "principal": False, "giro": n.giro, "correo": n.correo,
+                "webhook_ruta": f"/api/webhooks/pey/{n.id}", "webhook_listo": bool(n.webhook_secreto_cifrado),
+                "llave_lista": bool(n.pey_api_key_cifrada)}
 
-    @app.get("/api/negocio/pedidos", dependencies=neg)
-    def lista(db=Depends(db_dep)):
-        return [_resumen_pedido(p) for p in db.scalars(select(Pedido).order_by(Pedido.id.desc()).limit(200))]
+    @app.post("/api/negocio/cuenta/webhook")
+    def guardar_webhook(datos: SecretoEntrada, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        if cuenta.id is None:
+            raise TramaError("El secreto del negocio principal se cambia en las variables de entorno")
+        secreto = datos.secreto.strip()
+        try:
+            if not secreto.startswith("whsec_") or len(secreto) < 20:
+                raise ValueError
+            Webhook(secreto)
+        except Exception:  # noqa: BLE001 - la librería lanza distintos errores de formato
+            raise TramaError("Ese secreto no parece válido; cópialo completo, empieza con whsec_")
+        n = db.get(Negocio, cuenta.id)
+        n.webhook_secreto_cifrado = estado.cifrador.cifrar_texto(secreto)
+        db.commit()
+        return {"ok": True}
 
-    @app.post("/api/negocio/pedidos", dependencies=neg)
-    def nuevo(datos: PedidoEntrada, db=Depends(db_dep)):
+    @app.get("/api/negocio/pedidos")
+    def lista(cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        consulta = select(Pedido).where(de_cuenta(cuenta)).order_by(Pedido.id.desc()).limit(200)
+        return [_resumen_pedido(p) for p in db.scalars(consulta)]
+
+    @app.post("/api/negocio/pedidos")
+    def nuevo(datos: PedidoEntrada, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
         etapas = [EtapaIn(e.nombre, _monto(e.monto), e.al_pagar) for e in datos.etapas]
-        p = crear_pedido(db, datos.cliente, datos.descripcion, _monto(datos.total), etapas)
+        p = crear_pedido(db, datos.cliente, datos.descripcion, _monto(datos.total), etapas, negocio_id=cuenta.id)
         return _pedido_json(p, cfg, publico=False)
 
-    @app.get("/api/negocio/pedidos/{pedido_id}", dependencies=neg)
-    async def detalle(pedido_id: int, db=Depends(db_dep)):
-        p = por_id(db, pedido_id)
+    @app.get("/api/negocio/pedidos/{pedido_id}")
+    async def detalle(pedido_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        p = por_id(db, pedido_id, cuenta)
         await refrescar(db, p)
         return _pedido_json(p, cfg, publico=False)
 
-    @app.post("/api/negocio/pedidos/{pedido_id}/etapas/{orden}/habilitar", dependencies=neg)
-    def habilitar(pedido_id: int, orden: int, datos: TextoEntrada, db=Depends(db_dep)):
-        p = por_id(db, pedido_id)
+    @app.post("/api/negocio/pedidos/{pedido_id}/etapas/{orden}/habilitar")
+    def habilitar(pedido_id: int, orden: int, datos: TextoEntrada, cuenta: Cuenta = Depends(negocio_dep),
+                  db=Depends(db_dep)):
+        p = por_id(db, pedido_id, cuenta)
         habilitar_etapa(db, p, orden, datos.texto)
         db.refresh(p)
         return _pedido_json(p, cfg, publico=False)
 
-    @app.post("/api/negocio/pedidos/{pedido_id}/notas", dependencies=neg)
-    def nota(pedido_id: int, datos: TextoEntrada, db=Depends(db_dep)):
-        p = por_id(db, pedido_id)
+    @app.post("/api/negocio/pedidos/{pedido_id}/notas")
+    def nota(pedido_id: int, datos: TextoEntrada, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        p = por_id(db, pedido_id, cuenta)
         agregar_nota(db, p, datos.texto)
         db.refresh(p)
         return _pedido_json(p, cfg, publico=False)
 
-    @app.post("/api/negocio/pedidos/{pedido_id}/cancelar", dependencies=neg)
-    def cancelar(pedido_id: int, db=Depends(db_dep)):
-        p = por_id(db, pedido_id)
+    @app.post("/api/negocio/pedidos/{pedido_id}/cancelar")
+    def cancelar(pedido_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        p = por_id(db, pedido_id, cuenta)
         if any(e.pagado > 0 for e in p.etapas):
             raise TramaError("El pedido ya tiene pagos; para cancelarlo primero devuelve el dinero")
         p.cancelado = True
         db.commit()
         return _pedido_json(p, cfg, publico=False)
 
-    @app.post("/api/negocio/pedidos/{pedido_id}/factura", dependencies=neg)
-    async def subir_factura(pedido_id: int, archivo: UploadFile = File(...), db=Depends(db_dep)):
-        p = por_id(db, pedido_id)
+    @app.post("/api/negocio/pedidos/{pedido_id}/factura")
+    async def subir_factura(pedido_id: int, archivo: UploadFile = File(...), cuenta: Cuenta = Depends(negocio_dep),
+                            db=Depends(db_dep)):
+        p = por_id(db, pedido_id, cuenta)
         datos = await archivo.read(cfg.max_xml_kb * 1024 + 1)
         if len(datos) > cfg.max_xml_kb * 1024:
             raise TramaError("El XML pesa demasiado")
@@ -370,19 +488,20 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         avisos = guardar_factura(db, p, c)
         return {"avisos": avisos, "pedido": _pedido_json(p, cfg, publico=False)}
 
-    @app.get("/api/negocio/exportar.xlsx", dependencies=neg)
-    def exportar_excel(db=Depends(db_dep)):
-        pedidos = list(db.scalars(select(Pedido).order_by(Pedido.id)))
+    @app.get("/api/negocio/exportar.xlsx")
+    def exportar_excel(cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        pedidos = list(db.scalars(select(Pedido).where(de_cuenta(cuenta)).order_by(Pedido.id)))
         nombre = f"trama_{datetime.now(CDMX).strftime('%Y%m%d_%H%M')}.xlsx"
         return Response(exportar(pedidos),
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f'attachment; filename="{nombre}"', "Cache-Control": "no-store"})
 
-    @app.get("/api/negocio/metricas", dependencies=neg)
-    def metricas(db=Depends(db_dep)):
-        pedidos = list(db.scalars(select(Pedido).where(Pedido.cancelado.is_(False))))
-        cobros = list(db.scalars(select(Cobro)))
-        pagos = list(db.scalars(select(Pago)))
+    @app.get("/api/negocio/metricas")
+    def metricas(cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        todos = list(db.scalars(select(Pedido).where(de_cuenta(cuenta))))
+        pedidos = [p for p in todos if not p.cancelado]
+        cobros = [c for p in todos for e in p.etapas for c in e.cobros]
+        pagos = [pg for c in cobros for pg in c.pagos]
         etapas = [e for p in pedidos for e in p.etapas]
         pagados = [c for c in cobros if c.estado == "pagado"]
         resueltos = [c for c in cobros if c.estado in ("pagado", "expirado")]
@@ -420,10 +539,12 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             "devoluciones_pendientes": sum(1 for p in pagos if (p.extra or p.excedente > 0) and not p.devuelto),
         }
 
-    @app.get("/api/negocio/pagos", dependencies=neg)
-    def lista_pagos(db=Depends(db_dep)):
+    @app.get("/api/negocio/pagos")
+    def lista_pagos(cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
         salida = []
-        for p in db.scalars(select(Pago).order_by(Pago.id.desc()).limit(100)):
+        consulta = (select(Pago).join(Pago.cobro).join(Cobro.etapa).join(Etapa.pedido)
+                    .where(de_cuenta(cuenta)).order_by(Pago.id.desc()).limit(100))
+        for p in db.scalars(consulta):
             etapa = p.cobro.etapa
             salida.append({
                 "id": p.id, "folio": etapa.pedido.folio, "etapa": etapa.nombre, "monto": str(p.monto),
@@ -435,21 +556,19 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             })
         return salida
 
-    @app.post("/api/negocio/pagos/{pago_id}/clabe", dependencies=neg)
-    def ver_clabe(pago_id: int, db=Depends(db_dep)):
+    @app.post("/api/negocio/pagos/{pago_id}/clabe")
+    def ver_clabe(pago_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
         """Muestra la CLABE completa solo para hacer una devolución manual por SPEI."""
-        pago = db.get(Pago, pago_id)
-        if not pago or not pago.clabe_cifrada:
+        pago = pago_de(db, pago_id, cuenta)
+        if not pago.clabe_cifrada:
             raise HTTPException(404, "No hay CLABE guardada para ese pago")
         log.info("Se consultó la CLABE del pago %s para devolución", pago_id)
         por_devolver = pago.monto if pago.extra else (pago.excedente or 0)
         return {"clabe": estado.cifrador.descifrar_texto(pago.clabe_cifrada), "monto": str(por_devolver)}
 
-    @app.post("/api/negocio/pagos/{pago_id}/devuelto", dependencies=neg)
-    def marcar_devuelto(pago_id: int, db=Depends(db_dep)):
-        pago = db.get(Pago, pago_id)
-        if not pago:
-            raise HTTPException(404, "pago no existe")
+    @app.post("/api/negocio/pagos/{pago_id}/devuelto")
+    def marcar_devuelto(pago_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        pago = pago_de(db, pago_id, cuenta)
         pago.devuelto, pago.clabe_cifrada = True, None
         db.commit()
         return {"ok": True}
