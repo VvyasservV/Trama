@@ -276,3 +276,16 @@ def test_exportacion_excel(client, app):
     assert wb.sheetnames == ["Pedidos", "Pagos CoDi", "Datos para REP"]
     assert wb["Pedidos"]["F2"].value == 3600
     assert wb["Datos para REP"]["J2"].value == 3600
+
+
+def test_cuenta_codi_pendiente_da_mensaje_claro(client, app):
+    from app.pey import PeyError
+
+    async def sin_codi(*args, **kwargs):
+        raise PeyError("API key does not have CoDi enabled", "INVALID_STATE", "req-1", 400)
+
+    app.state.estado.pey.crear_qr = sin_codi
+    p = nuevo_pedido(client)
+    r = client.post(f"/api/p/{p['token']}/etapas/1/cobro", json={"metodo": "qr", "telefono": None})
+    assert r.status_code == 400
+    assert "activando sus cobros con CoDi" in r.json()["detail"]
