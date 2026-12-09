@@ -1,63 +1,220 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { almacen, api, fechaCorta, pesos, type Config, type Pedido, type ResumenPedido } from "./api";
+import {
+  almacen, api, fechaCorta, pesos, type Config, type CuentaNegocio, type Pedido, type ResumenPedido,
+} from "./api";
+import { NOMBRES_GIROS } from "./Inicio";
 
 const CLAVE = "trama_negocio";
+type Vista = "metricas" | "pedidos" | "nuevo" | "pagos" | "cuenta" | number;
 
 export default function Negocio({ config }: { config: Config }) {
   const [token, setToken] = useState(almacen.leer(CLAVE) ?? "");
-  const [entrado, setEntrado] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [vista, setVista] = useState<"pedidos" | "nuevo" | "metricas" | "pagos" | number>("pedidos");
+  const [cuenta, setCuenta] = useState<CuentaNegocio | null>(null);
+  const [vista, setVista] = useState<Vista>("metricas");
 
-  const entrar = async (t = token) => {
-    setError(null);
-    try {
-      await api.neg.get("pedidos", t);
-      almacen.guardar(CLAVE, t);
-      setEntrado(true);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
+  const abrir = useCallback(async (t: string, primera: Vista = "metricas") => {
+    const c = await api.neg.get<CuentaNegocio>("cuenta", t);
+    almacen.guardar(CLAVE, t);
+    setToken(t);
+    setCuenta(c);
+    setVista(primera);
+  }, []);
 
   useEffect(() => {
-    if (token) entrar(token);
+    if (token) abrir(token).catch(() => almacen.guardar(CLAVE, null));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!entrado) {
-    return (
-      <section className="tarjeta panel-login entrada">
-        <h1>Panel de {config.negocio}</h1>
-        <form onSubmit={(e) => { e.preventDefault(); entrar(); }}>
-          <label className="campo">
-            Contraseña del negocio
-            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="current-password" />
-          </label>
-          <button className="boton-principal" type="submit">Entrar</button>
-        </form>
-        {error && <p className="texto-error">{error}</p>}
-      </section>
-    );
-  }
+  if (!cuenta) return <Acceso config={config} abrir={abrir} />;
 
+  const salir = () => { almacen.guardar(CLAVE, null); setCuenta(null); setToken(""); };
+  const pestanas: [Vista, string][] = [
+    ["metricas", "Resumen"], ["pedidos", "Pedidos"], ["nuevo", "+ Nuevo pedido"], ["pagos", "Pagos"], ["cuenta", "Cuenta"],
+  ];
   return (
     <div className="panel">
       <div className="encabezado-panel">
-        <h1>{config.negocio}</h1>
+        <h1>{cuenta.nombre}</h1>
         <nav className="pestanas">
-          {([["pedidos", "Pedidos"], ["nuevo", "+ Nuevo pedido"], ["metricas", "Métricas"], ["pagos", "Pagos"]] as const).map(([k, t]) => (
-            <button key={k} className={vista === k ? "activo" : ""} onClick={() => setVista(k)}>{t}</button>
+          {pestanas.map(([k, t]) => (
+            <button key={String(k)} className={vista === k ? "activo" : ""} onClick={() => setVista(k)}>{t}</button>
           ))}
-          <button className="enlace" onClick={() => { almacen.guardar(CLAVE, null); setEntrado(false); setToken(""); }}>Salir</button>
+          <button className="enlace" onClick={salir}>Salir</button>
         </nav>
       </div>
+      {!cuenta.webhook_listo && vista !== "cuenta" && (
+        <div className="aviso-pendiente" role="status">
+          <span>Falta conectar tu webhook de pey para que los pagos se confirmen solos.</span>
+          <button className="enlace" onClick={() => setVista("cuenta")}>Conectarlo</button>
+        </div>
+      )}
       <div key={String(vista)} className="entrada-suave">
+      {vista === "metricas" && <Metricas token={token} />}
       {vista === "pedidos" && <Lista token={token} abrir={(id) => setVista(id)} />}
       {vista === "nuevo" && <NuevoPedido token={token} config={config} creado={(id) => setVista(id)} />}
-      {vista === "metricas" && <Metricas token={token} />}
       {vista === "pagos" && <Pagos token={token} />}
+      {vista === "cuenta" && <Cuenta token={token} cuenta={cuenta} cambio={() => abrir(token, "cuenta")} />}
       {typeof vista === "number" && <Detalle token={token} id={vista} volver={() => setVista("pedidos")} />}
       </div>
+    </div>
+  );
+}
+
+function Acceso({ config, abrir }: { config: Config; abrir: (t: string, primera?: Vista) => Promise<void> }) {
+  const [modo, setModo] = useState<"entrar" | "registro">("entrar");
+  const [correo, setCorreo] = useState("");
+  const [clave, setClave] = useState("");
+  const [nombre, setNombre] = useState("");
+  const [giro, setGiro] = useState("");
+  const [llave, setLlave] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+
+  const enviar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setEnviando(true);
+    try {
+      if (modo === "registro") {
+        const r = await api.registro({ nombre, giro, correo, clave, pey_api_key: llave });
+        await abrir(r.token, "cuenta");
+      } else if (correo.trim()) {
+        const r = await api.entrar(correo, clave);
+        await abrir(r.token);
+      } else {
+        // Sin correo: es la contraseña del negocio principal
+        await abrir(clave);
+      }
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <section className="tarjeta panel-login entrada">
+      <div className="selector acceso-selector" role="tablist">
+        <button type="button" role="tab" aria-selected={modo === "entrar"} className={modo === "entrar" ? "activo" : ""}
+          onClick={() => { setModo("entrar"); setError(null); }}>Entrar</button>
+        <button type="button" role="tab" aria-selected={modo === "registro"} className={modo === "registro" ? "activo" : ""}
+          onClick={() => { setModo("registro"); setError(null); }}>Registrar mi negocio</button>
+      </div>
+      <h1>{modo === "entrar" ? "Entra a tu panel" : "Cobra tus pedidos por etapas"}</h1>
+      <p className="gris">
+        {modo === "entrar"
+          ? "Ve tus pedidos, lo que ya cobraste y descarga todo en Excel."
+          : "Crea tu cuenta en un minuto. Los pagos llegan directo a tu cuenta de pey."}
+      </p>
+      <form onSubmit={enviar}>
+        {modo === "registro" && (
+          <>
+            <label className="campo">Nombre del negocio
+              <input value={nombre} onChange={(e) => setNombre(e.target.value)} required maxLength={120} autoComplete="organization" />
+            </label>
+            <label className="campo">¿Qué vendes?
+              <input value={giro} onChange={(e) => setGiro(e.target.value)} list="giros" maxLength={60} placeholder="Muebles, eventos, fotografía…" />
+              <datalist id="giros">{NOMBRES_GIROS.map((g) => <option key={g} value={g} />)}</datalist>
+            </label>
+          </>
+        )}
+        <label className="campo">Correo
+          <input type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} required={modo === "registro"}
+            autoComplete="email" maxLength={254} />
+        </label>
+        <label className="campo">Contraseña
+          <input type="password" value={clave} onChange={(e) => setClave(e.target.value)} required minLength={modo === "registro" ? 8 : undefined}
+            autoComplete={modo === "registro" ? "new-password" : "current-password"} />
+        </label>
+        {modo === "registro" && (
+          <label className="campo">API key de pey{config.simulado ? " (opcional en modo simulado)" : ""}
+            <input type="password" value={llave} onChange={(e) => setLlave(e.target.value)} required={!config.simulado}
+              autoComplete="off" spellCheck={false} />
+            <span className="letra-chica">
+              Créala en <a href="https://portal.pey.mx" target="_blank" rel="noreferrer">portal.pey.mx</a>, en Desarrollador,
+              ligada a tu cuenta CoDi. Se guarda cifrada y nadie la puede ver después.
+            </span>
+          </label>
+        )}
+        <button className="boton-principal" type="submit" disabled={enviando}>
+          {enviando ? "Un momento…" : modo === "entrar" ? "Entrar" : "Crear mi cuenta"}
+        </button>
+      </form>
+      {modo === "entrar" && (
+        <p className="letra-chica">¿Eres {config.negocio}? Deja el correo vacío y usa la contraseña del taller.</p>
+      )}
+      {error && <p className="texto-error" role="alert">{error}</p>}
+    </section>
+  );
+}
+
+function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegocio; cambio: () => void }) {
+  const [secreto, setSecreto] = useState("");
+  const [mensaje, setMensaje] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copiado, setCopiado] = useState(false);
+  const url = `${window.location.origin}${cuenta.webhook_ruta}`;
+
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 1500);
+    } catch {
+      /* el usuario puede copiarla a mano */
+    }
+  };
+  const guardar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      await api.neg.post("cuenta/webhook", token, { secreto });
+      setSecreto("");
+      setMensaje("Listo: tu webhook quedó conectado.");
+      cambio();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  return (
+    <div className="rejilla-2">
+      <section className="tarjeta">
+        <h2>Tu negocio</h2>
+        <dl className="datos-cuenta">
+          <dt>Nombre</dt><dd>{cuenta.nombre}</dd>
+          {cuenta.giro && <><dt>Vende</dt><dd>{cuenta.giro}</dd></>}
+          {cuenta.correo && <><dt>Correo</dt><dd>{cuenta.correo}</dd></>}
+          <dt>Llave de pey</dt><dd>{cuenta.llave_lista ? "Guardada (cifrada)" : "Sin llave: no puedes cobrar todavía"}</dd>
+          <dt>Webhook</dt><dd>{cuenta.webhook_listo ? "Conectado" : "Pendiente"}</dd>
+        </dl>
+      </section>
+      <section className="tarjeta">
+        <h2>Conecta tu webhook</h2>
+        {cuenta.principal ? (
+          <p className="gris">El webhook del negocio principal se configura en las variables de entorno del servidor.</p>
+        ) : (
+          <>
+            <ol className="pasos-webhook">
+              <li>En portal.pey.mx abre el engrane de tu API key y elige “Crear Webhook”.</li>
+              <li>
+                Pega esta URL:
+                <span className="url-webhook"><code>{url}</code>
+                  <button type="button" className="enlace" onClick={copiar}>{copiado ? "Copiada" : "Copiar"}</button>
+                </span>
+              </li>
+              <li>Copia el secreto que te muestra pey (empieza con whsec_) y pégalo aquí.</li>
+            </ol>
+            <form onSubmit={guardar} className="fila-formulario">
+              <label className="campo">Secreto del webhook
+                <input type="password" value={secreto} onChange={(e) => setSecreto(e.target.value)} required autoComplete="off" spellCheck={false} />
+              </label>
+              <button className="boton-principal" type="submit">Guardar</button>
+            </form>
+            {mensaje && <p className="texto-aviso" role="status">{mensaje}</p>}
+            {error && <p className="texto-error" role="alert">{error}</p>}
+          </>
+        )}
+      </section>
     </div>
   );
 }
@@ -370,6 +527,10 @@ function Metricas({ token }: { token: string }) {
   const maxD = Math.max(1, ...m.pagos_por_dia.map((d) => d.pagos));
   return (
     <>
+      <div className="fila-resumen resumen-encabezado">
+        <h2>Resumen</h2>
+        <button className="boton-secundario" onClick={() => api.neg.descargar("exportar.xlsx", token, "trama.xlsx")}>Descargar Excel</button>
+      </div>
       <div className="kpis">
         <div className="kpi"><span className="kpi-valor">{pesos(m.cobrado_mxn)}</span><span className="kpi-etiqueta">cobrado de {pesos(m.vendido_mxn)} vendido</span></div>
         <div className="kpi"><span className="kpi-valor">{pesos(m.por_cobrar_mxn)}</span><span className="kpi-etiqueta">por cobrar</span></div>
