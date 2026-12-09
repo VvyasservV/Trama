@@ -11,6 +11,10 @@ Proyecto para el Hackatón México 2026.
 - Video demo (2:30): https://youtu.be/4yJpd7WA1LE
 - Demo en vivo: https://trama-it3f.onrender.com
 
+Cualquier negocio se registra en `/#/negocio` con su propia API key de pey y su propio secreto de
+webhook (se guardan cifrados). Cada negocio ve solo sus pedidos y cobra con su llave; Trama no
+recibe ni retiene el dinero. pey confirmó por escrito que este esquema cumple sus reglas.
+
 ## Cómo funciona
 
 1. El negocio se registra en `/#/negocio` con su propia API key de pey (se guarda cifrada) y conecta
