@@ -35,7 +35,7 @@ pago con la factura PPD del pedido, prepara los datos base de cada complemento d
 
 Cualquier negocio puede registrarse en Trama con su propia llave de pey y su propio secreto de
 webhook. Trama solo orquesta los cobros: no cobra a nombre de terceros, no concentra ni retiene
-fondos. El dinero va directo de la cuenta del cliente a la del negocio, al instante, y Trama no
+fondos. El dinero va directo de la cuenta del cliente a la del negocio con CoDi, y Trama no
 cobra comisión por transacción. pey confirmó por escrito (Ramón Orraca, 8 de diciembre de 2026) que este
 esquema "es correcto y cumple con las reglas" mientras cada negocio use su propia API key y el dinero
 no pase por nosotros. Un panel muestra lo cobrado y lo pendiente, cuánto tarda un cliente en pagar desde que

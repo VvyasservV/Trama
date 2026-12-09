@@ -13,7 +13,8 @@ Proyecto para el Hackatón México 2026.
 
 ## Cómo funciona
 
-1. El negocio crea el pedido en `/#/negocio` y lo divide en etapas (30/40/30, 50/50 o las que quiera).
+1. El negocio se registra en `/#/negocio` con su propia API key de pey (se guarda cifrada) y conecta
+   su webhook en `/api/webhooks/pey/{negocio_id}`. Luego crea el pedido y lo divide en etapas (30/40/30, 50/50 o las que quiera).
    La primera etapa queda lista para cobrar.
 2. El cliente abre su enlace `/#/p/{token}` y paga con CoDi: el backend crea el cobro con
    `POST /codi/qr` (QR) o `POST /codi/pn` (al celular). El concepto que ve el cliente en su banco
@@ -94,5 +95,5 @@ Pruebas: `cd backend && python -m pytest -q`
 
 - No timbra CFDI: da los datos para que el negocio emita el complemento de pago con su sistema.
 - La forma de pago "03" (transferencia) para CoDi conviene confirmarla con un contador.
-- Un negocio por instalación. Varios negocios, usuarios con roles y sucursales quedan para después;
-  cada negocio tendría que usar su propia cuenta de pey.
+- Cada negocio tiene una sola cuenta: usuarios con roles y sucursales quedan para después. (El registro
+  de varios negocios, cada uno con su propia llave de pey, ya funciona.)
