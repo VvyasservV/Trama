@@ -305,7 +305,13 @@ class Servicio:
                 p.setdefault("por_devolver", []).append(
                     {"transaccion": tx["id"], "monto": monto, "motivo": motivo})
             else:
-                etapa["pagado"] = Decimal(str(etapa["pagado"])) + monto
+                # Solo se abona lo que se cobró: si pagó de más, el excedente se aparta para devolverlo
+                esperado = Decimal(str(cobro["monto"]))
+                if monto > esperado:
+                    p.setdefault("por_devolver", []).append(
+                        {"transaccion": tx["id"], "monto": monto - esperado,
+                         "motivo": f"pagó {monto} y el cobro era de {esperado}"})
+                etapa["pagado"] = Decimal(str(etapa["pagado"])) + esperado
                 # La siguiente etapa espera a que la tienda la habilite (ej. al terminar producción)
                 etapa["estado"] = "pagada"
             try:

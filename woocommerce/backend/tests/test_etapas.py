@@ -98,6 +98,16 @@ def test_pago_incompleto_queda_para_devolver(servicio, tienda, pey):
     assert p["por_devolver"][0]["monto"] == "40.00"
 
 
+def test_pago_de_mas_abona_lo_cobrado_y_aparta_el_excedente(servicio, tienda, pey):
+    servicio.crear_pedido(tienda, "111", "100", [])
+    c = servicio.d.cobro(servicio.crear_cobro(tienda, "111")["id"])
+    evento = pey.pagar(c["pey_id"], monto=Decimal("130"))
+    assert servicio.procesar_webhook(tienda, "mm", evento) == "pagado"
+    p = servicio.consultar_pedido(tienda, "111")
+    assert p["pagado"] == "100.00" and p["liquidado"]
+    assert p["por_devolver"][0]["monto"] == "30.00"
+
+
 def test_moneda_distinta_no_se_aplica(servicio, tienda, pey):
     servicio.crear_pedido(tienda, "105", "100", [])
     c = servicio.d.cobro(servicio.crear_cobro(tienda, "105")["id"])
