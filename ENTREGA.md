@@ -78,11 +78,11 @@ https://youtu.be/4yJpd7WA1LE (2:30, incluye un cobro real de $1 con CoDi desde B
 
 6. Entra a https://trama-it3f.onrender.com/#/negocio con la contraseña **[NEGOCIO_TOKEN]**.
 7. En "Pedidos" abre el pedido de demostración: verás las etapas pagadas, la factura PPD de muestra
-   y la tabla con los datos de cada complemento de pago. "Exportar a Excel" descarga pedidos, pagos
-   CoDi y datos para REP.
+   y la tabla con los datos de cada complemento de pago. En "Resumen", "Descargar Excel" baja
+   pedidos, pagos CoDi y datos para REP.
 8. En "+ Nuevo pedido" puedes crear uno con las plantillas 30/40/30, 50/50 o pago único. Si una
    etapa rebasa $8,000, el sistema avisa que se cobrará en partes.
-9. "Métricas" muestra lo cobrado, lo pendiente, tiempos de pago y la comisión que se habría pagado
+9. "Resumen" muestra lo cobrado, lo pendiente, tiempos de pago y la comisión que se habría pagado
    con tarjeta.
 
 Notas:
