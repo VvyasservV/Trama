@@ -11,6 +11,10 @@ Proyecto para el Hackatón México 2026.
 - Video demo (2:30): https://youtu.be/4yJpd7WA1LE
 - Demo en vivo: https://trama-it3f.onrender.com
 
+Cualquier negocio se registra en `/#/negocio` con su propia API key de pey y su propio secreto de
+webhook (se guardan cifrados). Cada negocio ve solo sus pedidos y cobra con su llave; Trama no
+recibe ni retiene el dinero. pey confirmó por escrito que este esquema cumple sus reglas.
+
 ## Cómo funciona
 
 1. El negocio crea el pedido en `/#/negocio` y lo divide en etapas (30/40/30, 50/50 o las que quiera).
@@ -94,5 +98,4 @@ Pruebas: `cd backend && python -m pytest -q`
 
 - No timbra CFDI: da los datos para que el negocio emita el complemento de pago con su sistema.
 - La forma de pago "03" (transferencia) para CoDi conviene confirmarla con un contador.
-- Un negocio por instalación. Varios negocios, usuarios con roles y sucursales quedan para después;
-  cada negocio tendría que usar su propia cuenta de pey.
+- Cada negocio tiene una sola cuenta de acceso: usuarios con roles y sucursales quedan para después.
