@@ -1,0 +1,5 @@
+aws-cdk-lib>=2.170
+constructs>=10
+boto3
+moto[dynamodb,kms]>=5
+pytest>=8
