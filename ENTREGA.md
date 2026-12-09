@@ -59,7 +59,7 @@ https://youtu.be/4yJpd7WA1LE (2:30, incluye un cobro real de $1 con CoDi desde B
 
 **Como cliente (recorrido principal, 3 minutos):**
 
-1. Abre [URL de la demo].
+1. Abre https://trama-it3f.onrender.com.
 2. En "Pruébalo como cliente" escribe el código **[CODIGO_JURADO]** y haz clic en "Abrir pedido de
    muestra". Se crea un pedido de demostración: una mesa de nogal de $12,000 en tres etapas
    (anticipo $3,600, avance $4,800 y liquidación $3,600). Para que la prueba no cueste, cada etapa
@@ -75,7 +75,7 @@ https://youtu.be/4yJpd7WA1LE (2:30, incluye un cobro real de $1 con CoDi desde B
 
 **Como negocio (opcional):**
 
-6. Entra a [URL]/#/negocio con la contraseña **[NEGOCIO_TOKEN]**.
+6. Entra a https://trama-it3f.onrender.com/#/negocio con la contraseña **[NEGOCIO_TOKEN]**.
 7. En "Pedidos" abre el pedido de demostración: verás las etapas pagadas, la factura PPD de muestra
    y la tabla con los datos de cada complemento de pago. "Exportar a Excel" descarga pedidos, pagos
    CoDi y datos para REP.
