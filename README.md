@@ -63,6 +63,8 @@ frontend/src/
   Cliente.tsx           página del pedido que ve el cliente
   Negocio.tsx           panel del negocio
 ENTREGA.md              textos listos para el Portal del hackatón
+woocommerce/            Trama para WooCommerce: plugin de CoDi con cobro por etapas
+                        (backend aparte en AWS CDK + Lambda + DynamoDB, ver su README)
 ```
 
 ## Correr en local (modo simulado, sin dinero real)
