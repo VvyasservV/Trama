@@ -53,7 +53,7 @@ https://trama-it3f.onrender.com
 
 ## Video (máximo 3 minutos)
 
-[URL de YouTube o Drive]
+https://youtu.be/3EtjtCnrSvw (2:30, incluye un cobro real de $1 con CoDi desde BBVA)
 
 ## Instrucciones para probar (máximo 1000 palabras)
 
