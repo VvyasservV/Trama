@@ -254,6 +254,9 @@ function Detalle({ token, id, volver }: { token: string; id: number; volver: () 
         <div className="enlace-cliente">
           <input readOnly value={enlace} aria-label="Enlace para el cliente" onFocus={(e) => e.target.select()} />
           <button className="boton-secundario" onClick={() => { navigator.clipboard?.writeText(enlace); setMensaje("Enlace copiado"); }}>Copiar enlace</button>
+          <a className="boton-secundario boton-whatsapp" href={`https://wa.me/?text=${encodeURIComponent(
+            `Hola ${p.cliente.split(" ")[0]}, aquí puedes ver tu pedido ${p.folio} de ${p.negocio} y pagar cada etapa con CoDi desde tu banco: ${enlace}`,
+          )}`} target="_blank" rel="noreferrer">Mandar por WhatsApp</a>
           <a className="boton-secundario" href={`#/p/${p.token}`} target="_blank" rel="noreferrer">Ver como cliente</a>
         </div>
       </section>
