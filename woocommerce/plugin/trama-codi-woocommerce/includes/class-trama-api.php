@@ -30,7 +30,7 @@ class Trama_Api {
 	 * @return array Respuesta decodificada.
 	 * @throws Exception Con un mensaje que se puede mostrar.
 	 */
-	public function pedir( $metodo, $ruta, $cuerpo = null ) {
+	public function pedir( $metodo, $ruta, $cuerpo = null, $extra = array() ) {
 		if ( '' === $this->base ) {
 			throw new Exception( __( 'Falta configurar la URL del backend de Trama.', 'trama-codi' ) );
 		}
@@ -42,6 +42,7 @@ class Trama_Api {
 		if ( $this->token ) {
 			$args['headers']['Authorization'] = 'Bearer ' . $this->token;
 		}
+		$args['headers'] = array_merge( $args['headers'], $extra );
 		if ( null !== $cuerpo ) {
 			$args['headers']['Content-Type'] = 'application/json';
 			$args['body']                    = wp_json_encode( $cuerpo );
@@ -59,13 +60,13 @@ class Trama_Api {
 		return is_array( $datos ) ? $datos : array();
 	}
 
-	public function registrar_tienda( $nombre, $pey_api_key, $webhook_secret, $aviso_url ) {
+	public function registrar_tienda( $nombre, $pey_api_key, $webhook_secret, $aviso_url, $codigo = '' ) {
 		return $this->pedir( 'POST', '/v1/tiendas', array(
 			'nombre'         => $nombre,
 			'pey_api_key'    => $pey_api_key,
 			'webhook_secret' => $webhook_secret,
 			'aviso_url'      => $aviso_url,
-		) );
+		), $codigo ? array( 'X-Trama-Registro' => $codigo ) : array() );
 	}
 
 	public function actualizar_tienda( $cambios ) {

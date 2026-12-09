@@ -49,6 +49,12 @@ class Trama_Gateway extends WC_Payment_Gateway {
 				'type'        => 'text',
 				'description' => __( 'La salida UrlApi de "cdk deploy" (ej. https://xxxx.execute-api.us-east-1.amazonaws.com).', 'trama-codi' ),
 			),
+			'codigo_registro' => array(
+				'title'       => __( 'Código de registro', 'trama-codi' ),
+				'type'        => 'password',
+				'description' => __( 'Solo si tu backend lo pide (cdk deploy -c codigo_registro=...). Se usa una vez para conectar la tienda.', 'trama-codi' ),
+				'default'     => '',
+			),
 			'pey_api_key'    => array(
 				'title'       => __( 'API key de pey', 'trama-codi' ),
 				'type'        => 'password',
@@ -91,6 +97,8 @@ class Trama_Gateway extends WC_Payment_Gateway {
 		$secret = trim( (string) $this->get_option( 'webhook_secret' ) );
 		$this->update_option( 'pey_api_key', '' );
 		$this->update_option( 'webhook_secret', '' );
+		$codigo = trim( (string) $this->get_option( 'codigo_registro' ) );
+		$this->update_option( 'codigo_registro', '' );
 		$plan = $this->get_option( 'plan_default' );
 		if ( $plan && ! Trama_Etapas::parsear( $plan ) ) {
 			WC_Admin_Settings::add_error( __( 'Trama: el plan de etapas general no es válido, regresé al de 30/40/30.', 'trama-codi' ) );
@@ -106,7 +114,7 @@ class Trama_Gateway extends WC_Payment_Gateway {
 				if ( ! $key ) {
 					throw new Exception( __( 'Primero escribe la API key de pey.', 'trama-codi' ) );
 				}
-				$r = ( new Trama_Api( $this->get_option( 'api_url' ) ) )->registrar_tienda( get_bloginfo( 'name' ), $key, $secret, $aviso );
+				$r = ( new Trama_Api( $this->get_option( 'api_url' ) ) )->registrar_tienda( get_bloginfo( 'name' ), $key, $secret, $aviso, $codigo );
 				update_option( 'trama_codi_token', $r['token'], false );
 				update_option( 'trama_codi_aviso_secreto', $r['aviso_secreto'], false );
 				update_option( 'trama_codi_webhook_url', $r['webhook_url'], false );
