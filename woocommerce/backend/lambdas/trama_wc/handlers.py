@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hmac
 import json
 import logging
 import os
@@ -69,6 +70,11 @@ def api(event: dict, _ctx=None) -> dict:
         if ruta == "GET /v1/salud":
             return _json(200, {"ok": True})
         if ruta == "POST /v1/tiendas":
+            codigo = os.environ.get("CODIGO_REGISTRO", "")
+            dado = {k.lower(): v for k, v in (event.get("headers") or {}).items()}.get("x-trama-registro", "")
+            # Si se configuró un código, solo quien lo tenga puede dar de alta tiendas
+            if codigo and not hmac.compare_digest(dado.encode(), codigo.encode()):
+                return _json(403, {"error": "Código de registro inválido"})
             b = _cuerpo(event)
             return _json(201, s.registrar_tienda(b.get("nombre", ""), b.get("pey_api_key", ""),
                                                  b.get("webhook_secret", ""), b.get("aviso_url", ""),

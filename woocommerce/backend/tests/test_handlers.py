@@ -53,3 +53,12 @@ def test_api_de_punta_a_punta(servicio, pey, monkeypatch):
 def test_cuerpo_invalido_da_400(servicio, monkeypatch):
     monkeypatch.setattr(handlers, "_servicio", servicio)
     assert handlers.api(_evento("POST /v1/tiendas", "no es json"))["statusCode"] == 400
+
+
+def test_alta_de_tiendas_con_codigo_de_registro(servicio, monkeypatch):
+    monkeypatch.setattr(handlers, "_servicio", servicio)
+    monkeypatch.setenv("CODIGO_REGISTRO", "solo-yo")
+    alta = {"nombre": "Tienda", "pey_api_key": "sk_x"}
+    assert handlers.api(_evento("POST /v1/tiendas", alta))["statusCode"] == 403
+    assert handlers.api(_evento("POST /v1/tiendas", alta, headers={"X-Trama-Registro": "otro"}))["statusCode"] == 403
+    assert handlers.api(_evento("POST /v1/tiendas", alta, headers={"X-Trama-Registro": "solo-yo"}))["statusCode"] == 201
