@@ -18,7 +18,7 @@ ejemplo 30/40/30) y se lo manda a su cliente. El cliente ve el avance de su pedi
 paga la etapa desde la app de su banco con CoDi: escanea un QR o recibe la solicitud de cobro en su
 celular. En cuanto el banco confirma, el pedido avanza solo ("En producción", "Lista para
 entregar", "Liquidado") y queda en el historial. Para un negocio mediano, Trama además liga cada
-pago con la factura PPD del pedido y calcula los datos de cada complemento de pago (parcialidad,
+pago con la factura PPD del pedido y prepara los datos base de cada complemento de pago (parcialidad,
 saldo anterior, importe pagado y saldo insoluto), y exporta todo a Excel para su contador.
 
 **Cómo usa la API de pey.** CoDi es el motor del flujo: ningún pedido avanza sin un pago confirmado.
@@ -32,20 +32,22 @@ saldo anterior, importe pagado y saldo insoluto), y exporta todo a Excel para su
   nunca avanza dos veces el pedido.
 - Si un cobro vence sin aviso, se consulta `GET /transaction/codi/qr/{idc}` antes de darlo por
   vencido, para no perder pagos reales.
-- Las etapas mayores al tope por operación de CoDi se cobran automáticamente en varias partes.
-- Si un pago no aplica (repetido, incompleto o de otra moneda), queda registrado para devolverlo por
-  SPEI con la CLABE del pagador que envía pey, guardada cifrada.
+- Las etapas mayores al límite por cobro (configurable; $8,000 por defecto, por el tope de CoDi de
+  algunos bancos) se cobran en varias partes, cada una con su propio cobro y su propia conciliación.
+- Si un pago no aplica (repetido, incompleto o de otra moneda), queda registrado para revisarlo y
+  devolverlo por SPEI. Cuando pey envía la CLABE del pagador, se guarda cifrada para hacer la
+  devolución.
 
 Cualquier negocio puede registrarse en Trama con su propia llave de pey y su propio secreto de
 webhook. Trama solo orquesta los cobros: no cobra a nombre de terceros, no concentra ni retiene
-fondos. El dinero va directo de la cuenta del cliente a la del negocio, sin intermediarios, al
-instante y sin comisión. pey confirmó por escrito (Ramón Orraca, 8 de diciembre de 2026) que este
+fondos. El dinero va directo de la cuenta del cliente a la del negocio, al instante, y Trama no
+cobra comisión por transacción. pey confirmó por escrito (Ramón Orraca, 8 de diciembre de 2026) que este
 esquema "es correcto y cumple con las reglas" mientras cada negocio use su propia API key y el dinero
 no pase por nosotros. Un panel muestra lo cobrado y lo pendiente, cuánto tarda un cliente en pagar desde que
 le toca y cuánto habría costado cobrar con tarjeta.
 
-Trama no timbra CFDI: entrega los datos del complemento para que el negocio lo emita con su
-sistema de facturación.
+Trama no timbra CFDI: entrega los datos base del complemento (los impuestos y demás datos fiscales
+los completa el negocio) para que lo emita con su sistema de facturación.
 
 ## Demo pública
 
