@@ -47,7 +47,7 @@ class EtapaIn:
 
 
 def crear_pedido(db: Session, cliente: str, descripcion: str, total: Decimal,
-                 etapas: list[EtapaIn], demo: bool = False) -> Pedido:
+                 etapas: list[EtapaIn], demo: bool = False, negocio_id: int | None = None) -> Pedido:
     cliente, descripcion = cliente.strip(), descripcion.strip()
     if not cliente or not descripcion:
         raise TramaError("Falta el cliente o la descripción")
@@ -62,7 +62,7 @@ def crear_pedido(db: Session, cliente: str, descripcion: str, total: Decimal,
         raise TramaError(f"Las etapas suman {pesos(suma)} y el total es {pesos(total)}")
 
     pedido = Pedido(token=secrets.token_urlsafe(18), cliente=cliente[:120], descripcion=descripcion,
-                    total=total, demo=demo)
+                    total=total, demo=demo, negocio_id=negocio_id)
     db.add(pedido)
     for i, e in enumerate(etapas, start=1):
         db.add(Etapa(pedido=pedido, orden=i, nombre=e.nombre.strip()[:80],

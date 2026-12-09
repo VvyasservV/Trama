@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, create_engine,
+    Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, create_engine, inspect, text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 from sqlalchemy.types import TypeDecorator
@@ -37,9 +37,26 @@ class Base(DeclarativeBase):
     pass
 
 
+class Negocio(Base):
+    """Negocio registrado desde la página. El negocio principal (el de las variables de
+    entorno) no vive aquí: sus pedidos tienen negocio_id vacío."""
+    __tablename__ = "negocios"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    nombre: Mapped[str] = mapped_column(String(120))
+    giro: Mapped[str] = mapped_column(String(60), default="")
+    correo: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    clave_hash: Mapped[str] = mapped_column(String(200))
+    # Llave de pey y secreto del webhook, cifrados con FERNET_KEY
+    pey_api_key_cifrada: Mapped[str] = mapped_column(Text, default="")
+    webhook_secreto_cifrado: Mapped[str | None] = mapped_column(Text, nullable=True)
+    creado: Mapped[datetime] = mapped_column(UTCDateTime, default=ahora)
+
+
 class Pedido(Base):
     __tablename__ = "pedidos"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Vacío = negocio principal
+    negocio_id: Mapped[int | None] = mapped_column(ForeignKey("negocios.id"), nullable=True, index=True)
     # Token del enlace público del cliente (no adivinable)
     token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     cliente: Mapped[str] = mapped_column(String(120))
@@ -52,6 +69,7 @@ class Pedido(Base):
     etapas: Mapped[list["Etapa"]] = relationship(back_populates="pedido", order_by="Etapa.orden")
     avances: Mapped[list["Avance"]] = relationship(back_populates="pedido", order_by="Avance.id")
     factura: Mapped["Factura | None"] = relationship(back_populates="pedido", uselist=False)
+    negocio: Mapped[Negocio | None] = relationship()
 
     @property
     def folio(self) -> str:
@@ -163,4 +181,14 @@ def crear_motor(url: str):
         url = url.replace("postgresql://", "postgresql+psycopg://", 1)
     motor = create_engine(url, **kwargs)
     Base.metadata.create_all(motor)
+    _migrar(motor)
     return motor, sessionmaker(bind=motor, expire_on_commit=False)
+
+
+def _migrar(motor) -> None:
+    """create_all no agrega columnas a tablas que ya existen: las agrego aquí."""
+    columnas = {c["name"] for c in inspect(motor).get_columns("pedidos")}
+    if "negocio_id" not in columnas:
+        with motor.begin() as con:
+            con.execute(text("ALTER TABLE pedidos ADD COLUMN negocio_id INTEGER REFERENCES negocios(id)"))
+            con.execute(text("CREATE INDEX IF NOT EXISTS ix_pedidos_negocio_id ON pedidos (negocio_id)"))
