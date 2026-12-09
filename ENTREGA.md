@@ -1,7 +1,3 @@
-# Textos para la entrega en pey.build
-
-Copia cada sección en su campo del Portal. Cambia lo que esté entre [corchetes].
-
 ## Nombre del proyecto
 
 Trama
