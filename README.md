@@ -10,6 +10,7 @@ Proyecto para el Hackatón México 2026.
 
 - Video demo (2:30): https://youtu.be/4yJpd7WA1LE
 - Demo en vivo: https://trama-it3f.onrender.com
+- Manual para negocios: [docs/manual-negocios.md](docs/manual-negocios.md)
 
 Cualquier negocio se registra en `/#/negocio` con su propia API key de pey y su propio secreto de
 webhook (se guardan cifrados). Cada negocio ve solo sus pedidos y cobra con su llave; Trama no
