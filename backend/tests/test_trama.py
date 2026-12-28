@@ -31,12 +31,17 @@ def nuevo_pedido(client, datos=MESA):
     return r.json()
 
 
-def webhook(client, evento, msg_id, secreto=SECRETO, cuando=None):
+def firmar(evento, msg_id, secreto=SECRETO, cuando=None):
+    """Cuerpo y cabeceras de un webhook firmado como los manda pey."""
     cuerpo = json.dumps(evento)
     cuando = cuando or datetime.now(timezone.utc)
-    headers = {"webhook-id": msg_id, "webhook-timestamp": str(int(cuando.timestamp())),
-               "webhook-signature": Webhook(secreto).sign(msg_id, cuando, cuerpo),
-               "content-type": "application/json"}
+    return cuerpo, {"webhook-id": msg_id, "webhook-timestamp": str(int(cuando.timestamp())),
+                    "webhook-signature": Webhook(secreto).sign(msg_id, cuando, cuerpo),
+                    "content-type": "application/json"}
+
+
+def webhook(client, evento, msg_id, secreto=SECRETO, cuando=None):
+    cuerpo, headers = firmar(evento, msg_id, secreto, cuando)
     return client.post("/api/webhooks/pey", content=cuerpo, headers=headers)
 
 

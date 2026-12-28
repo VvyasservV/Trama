@@ -5,6 +5,8 @@ Reglas:
 - Un transactionId solo se registra una vez (índice único en pagos).
 - Un pago que no corresponde (moneda, monto, cobro ya pagado) se guarda para devolverlo.
 - Una etapa mayor al tope por cobro se cobra en varias partes.
+- A una etapa se le aplica solo lo que le falta; lo que sobra se guarda para devolverlo.
+- Nunca se espera a pey con una transacción abierta: antes se hace commit y después se vuelve a leer.
 """
 from __future__ import annotations
 
@@ -187,6 +189,7 @@ async def crear_cobro(db: Session, pey: ClientePey, cfg: Settings, etapa: Etapa,
     concepto = f"{pedido.folio} {etapa.nombre}"[:40]
     metadata = {"pedido": pedido.folio, "etapa": str(etapa.orden), "numRef": num_ref}
     exp = max(cfg.cobro_expiracion_seg, 360)
+    db.commit()  # suelta la conexión mientras pey responde
     try:
         if metodo == "qr":
             r = await pey.crear_qr(monto, concepto, num_ref, exp, metadata)
@@ -217,6 +220,16 @@ def pertenece_al_cobro(cobro: Cobro, tx: dict) -> bool:
     return payable is None or payable == cobro.pey_id
 
 
+def bloquear_pedido(db: Session, pedido_id: int) -> None:
+    """Toma el candado del pedido y descarta lo leído antes, que otro pago pudo cambiar.
+
+    No debe haber ningún await entre esta llamada y el commit. SQLite ignora FOR UPDATE; ahí basta con
+    que los pagos se apliquen en un solo proceso.
+    """
+    db.execute(select(Pedido.id).where(Pedido.id == pedido_id).with_for_update())
+    db.expire_all()
+
+
 def _motivo_rechazo(cobro: Cobro, monto: Decimal, moneda: str) -> str | None:
     if moneda != "MXN":
         return f"moneda {moneda or 'no informada'}"
@@ -232,12 +245,12 @@ def _motivo_rechazo(cobro: Cobro, monto: Decimal, moneda: str) -> str | None:
     return None
 
 
-def _aplicar_pago(db: Session, cobro: Cobro, pagado: datetime) -> None:
+def _aplicar_pago(db: Session, cobro: Cobro, pagado: datetime, aplicado: Decimal) -> None:
     etapa = cobro.etapa
     pedido = etapa.pedido
     cobro.estado, cobro.pagado = "pagado", pagado
     # En la demo cada cobro de $1 representa la etapa completa (se avisa en pantalla)
-    etapa.pagado = etapa.monto if pedido.demo else etapa.pagado + cobro.monto
+    etapa.pagado = etapa.monto if pedido.demo else etapa.pagado + aplicado
     if etapa.pagado >= etapa.monto:
         etapa.estado, etapa.liquidada = "pagada", pagado
         texto = f"Pago recibido con CoDi: {etapa.nombre} por {pesos(etapa.monto)}."
@@ -248,7 +261,7 @@ def _aplicar_pago(db: Session, cobro: Cobro, pagado: datetime) -> None:
             db.add(Avance(pedido=pedido, tipo="pago", texto="Pedido liquidado. ¡Gracias!"))
     else:
         db.add(Avance(pedido=pedido, tipo="pago", texto=(
-            f"Pago parcial recibido con CoDi: {pesos(cobro.monto)} de {etapa.nombre}. "
+            f"Pago parcial recibido con CoDi: {pesos(aplicado)} de {etapa.nombre}. "
             f"Faltan {pesos(etapa.restante)}.")))
 
 
@@ -257,6 +270,7 @@ def _registrar_pago(db: Session, cifrador: Cifrador, cobro: Cobro, tx: dict) -> 
     if not pertenece_al_cobro(cobro, tx):
         log.error("La transacción %s no corresponde al cobro %s", tx.get("id"), cobro.id)
         return None
+    bloquear_pedido(db, cobro.etapa.pedido_id)
     if db.scalar(select(Pago).where(Pago.transaction_id == tx["id"])):
         return None
     monto = Decimal(str(tx.get("amount", 0))).quantize(Decimal("0.01"))
@@ -268,7 +282,9 @@ def _registrar_pago(db: Session, cifrador: Cifrador, cobro: Cobro, tx: dict) -> 
 
     motivo = _motivo_rechazo(cobro, monto, moneda)
     extra = motivo is not None
-    excedente = (monto - cobro.monto) if not extra and monto > cobro.monto else CERO
+    # Otro cobro de la misma etapa pudo pagarse antes: se aplica solo lo que falta
+    aplicado = cobro.monto if cobro.etapa.pedido.demo else min(cobro.monto, cobro.etapa.restante)
+    excedente = CERO if extra else monto - aplicado
     pago = Pago(
         transaction_id=tx["id"], cobro_id=cobro.id, monto=monto, pagado=pagado, extra=extra,
         excedente=excedente, motivo=motivo or (f"pagó {excedente} de más" if excedente else None),
@@ -277,7 +293,7 @@ def _registrar_pago(db: Session, cifrador: Cifrador, cobro: Cobro, tx: dict) -> 
     )
     db.add(pago)
     if not extra:
-        _aplicar_pago(db, cobro, pagado)
+        _aplicar_pago(db, cobro, pagado, aplicado)
     else:
         log.warning("Pago %s en cobro %s no se aplica (%s): hay que devolverlo", tx["id"], cobro.id, motivo)
     try:
@@ -323,6 +339,7 @@ async def procesar_evento(db: Session, pey: ClientePey, cifrador: Cifrador, webh
         db.commit()
         return "cobro de otro negocio"
 
+    db.commit()  # suelta la conexión mientras pey responde
     # Confirmar con la API antes de aplicar nada (si falla, pey reintenta)
     tx = await pey.transaccion(evento["transactionId"])
     if tx.get("status") != "PAID":
@@ -345,6 +362,7 @@ async def revisar_cobro(db: Session, pey: ClientePey, cifrador: Cifrador, cobro:
     """Si el cobro venció sin webhook, pregunta a pey antes de marcarlo expirado."""
     if cobro.estado != "pendiente" or cobro.expira > ahora():
         return
+    db.commit()  # suelta la conexión mientras pey responde
     try:
         txs = await pey.transacciones_qr(cobro.pey_id) if cobro.metodo == "qr" else [await pey.transaccion(cobro.pey_id)]
     except PeyError as exc:
@@ -352,10 +370,10 @@ async def revisar_cobro(db: Session, pey: ClientePey, cifrador: Cifrador, cobro:
         return
     for t in (t for t in txs if t.get("status") == "PAID"):
         _registrar_pago(db, cifrador, cobro, t)
-    db.refresh(cobro)
+    bloquear_pedido(db, cobro.etapa.pedido_id)
     if cobro.estado == "pendiente":
         cobro.estado = "expirado"
-        db.commit()
+    db.commit()
 
 
 def comision_tarjeta(cfg: Settings, monto: Decimal) -> Decimal:
