@@ -83,7 +83,24 @@ npm run dev        # abre http://localhost:5173
 En modo simulado aparece un aviso amarillo y un botón "Simular pago" que firma un webhook igual al
 de pey. Panel del negocio en `/#/negocio` (contraseña `demo`); demo del jurado con el código `prueba`.
 
-Pruebas: `cd backend && python -m pytest -q`
+Pruebas:
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+Usan SQLite. Para correrlas en Postgres, como en producción, define `TEST_DATABASE_URL` con la URL de una base
+de pruebas; cada prueba crea y borra su propio esquema.
+
+Las versiones de Python están fijas en `requirements.txt` y `requirements-dev.txt`. Para cambiarlas, edita los
+archivos `.in` y ejecuta, desde `backend/`:
+
+```bash
+uv pip compile --universal --python-version 3.12 --generate-hashes requirements.in -o requirements.txt
+uv pip compile --universal --python-version 3.12 --generate-hashes requirements-dev.in -o requirements-dev.txt
+```
 
 ## Producción (dinero real)
 

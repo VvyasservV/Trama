@@ -1,0 +1,6 @@
+# Lo de producción más las herramientas de pruebas
+-r requirements.txt
+pytest>=8
+pytest-cov>=5
+ruff>=0.6
+pip-audit>=2.7

@@ -7,6 +7,7 @@ from openpyxl import load_workbook
 from standardwebhooks.webhooks import Webhook
 
 from app.cfdi.muestras import cfdi_xml
+from app.cfdi.parser import parse_cfdi
 from app.db import Cobro
 
 from .conftest import SECRETO
@@ -197,6 +198,39 @@ def test_cobro_vencido_sin_pago_expira(client, app):
     assert client.get(f"/api/p/{p['token']}").json()["etapas"][0]["cobro"]["estado"] == "expirado"
 
 
+def test_pago_tardio_de_un_cobro_ya_expirado_se_aplica(client, app):
+    p = nuevo_pedido(client)
+    c = cobrar(client, p["token"], 1)
+    with app.state.estado.Sesion() as db:
+        db.get(Cobro, c["id"]).expira = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()
+    assert client.get(f"/api/p/{p['token']}").json()["etapas"][0]["cobro"]["estado"] == "expirado"
+    r, _ = pagar(client, app, c["id"])
+    assert r.json()["resultado"] == "pagado"
+    assert client.get(f"/api/p/{p['token']}").json()["etapas"][0]["estado"] == "pagada"
+
+
+def test_devolucion_muestra_la_clabe_una_vez_y_la_borra(client, app):
+    p = nuevo_pedido(client)
+    pagar(client, app, cobrar(client, p["token"], 1)["id"], cambios={"amount": 3700.0})
+    pago = client.get("/api/negocio/pagos", headers=NEG).json()[0]
+    assert pago["clabe"].endswith("0019") and pago["clabe_disponible"]
+    ruta = f"/api/negocio/pagos/{pago['id']}"
+    datos = client.post(f"{ruta}/clabe", headers=NEG).json()
+    assert len(datos["clabe"]) == 18 and datos["monto"] == "100.00"
+    assert client.get("/api/negocio/metricas", headers=NEG).json()["devoluciones_pendientes"] == 1
+    assert client.post(f"{ruta}/devuelto", headers=NEG).status_code == 200
+    assert client.get("/api/negocio/metricas", headers=NEG).json()["devoluciones_pendientes"] == 0
+    assert client.post(f"{ruta}/clabe", headers=NEG).status_code == 404
+
+
+def test_simulador_paga_un_cobro(client):
+    p = nuevo_pedido(client)
+    c = cobrar(client, p["token"], 1)
+    assert client.post(f"/api/simulador/pagar/{c['id']}").json()["resultado"] == "pagado"
+    assert client.post("/api/simulador/pagar/99999").status_code == 404
+
+
 def test_no_se_cancela_con_pagos(client, app):
     p = nuevo_pedido(client)
     pagar(client, app, cobrar(client, p["token"], 1)["id"])
@@ -257,6 +291,27 @@ def test_factura_que_no_coincide_da_avisos(client):
     xml = cfdi_xml("otra", "2026-12-01T10:00:00", "500.00", metodo="PUE")
     avisos = subir_factura(client, p["id"], xml).json()["avisos"]
     assert any("PUE" in a for a in avisos) and any("no coincide" in a for a in avisos)
+
+
+def test_subir_otra_factura_reemplaza_la_anterior(client):
+    p = nuevo_pedido(client)
+    for semilla in ("primera", "segunda"):
+        xml = cfdi_xml(semilla, "2026-12-01T10:00:00", "10344.83", metodo="PPD", total="12000.00", iva="1655.17")
+        r = subir_factura(client, p["id"], xml)
+        assert r.status_code == 200, r.text
+    detalle = client.get(f"/api/negocio/pedidos/{p['id']}", headers=NEG).json()
+    assert detalle["factura"]["uuid"] == parse_cfdi(xml, "segunda.xml").uuid
+
+
+def test_factura_con_dtd_o_muy_pesada_se_rechaza(client, app):
+    p = nuevo_pedido(client)
+    xml = cfdi_xml("d", "2026-12-01T10:00:00", "100.00")
+    con_dtd = xml.replace(b"?>", b'?><!DOCTYPE x [<!ENTITY e "x">]>', 1)
+    r = subir_factura(client, p["id"], con_dtd)
+    assert r.status_code == 400 and "no permitidas" in r.json()["detail"]
+    app.state.estado.cfg.max_xml_kb = 1
+    r = subir_factura(client, p["id"], xml)
+    assert r.status_code == 400 and "pesa demasiado" in r.json()["detail"]
 
 
 def test_factura_invalida(client):
