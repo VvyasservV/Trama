@@ -36,7 +36,7 @@ pago con la factura PPD del pedido, prepara los datos base de cada complemento d
 Cualquier negocio puede registrarse en Trama con su propia llave de pey y su propio secreto de
 webhook. Trama solo orquesta los cobros: no cobra a nombre de terceros, no concentra ni retiene
 fondos. El dinero va directo de la cuenta del cliente a la del negocio con CoDi, y Trama no
-cobra comisión por transacción. pey confirmó por escrito (Ramón Orraca, 8 de diciembre de 2026) que este
+cobra comisión por transacción. pey confirmó por escrito que este
 esquema "es correcto y cumple con las reglas" mientras cada negocio use su propia API key y el dinero
 no pase por nosotros. Un panel muestra lo cobrado y lo pendiente, cuánto tarda un cliente en pagar desde que
 le toca y cuánto habría costado cobrar con tarjeta.
@@ -84,8 +84,8 @@ https://youtu.be/4yJpd7WA1LE (2:30, incluye un cobro real de $1 con CoDi desde B
 
 Notas:
 - Cada cobro vence a los 10 minutos; después se puede generar otro.
-- Si pagas dos veces el mismo QR, el segundo pago aparece en "Pagos" como "devolver"; escríbenos a
-  [tu correo] con la clave de rastreo y te lo regresamos por SPEI.
+- Si pagas dos veces el mismo QR, el segundo pago aparece en "Pagos" como "devolver"; escríbenos al
+  contacto del aviso de privacidad con la clave de rastreo y te lo regresamos por SPEI.
 - Pruebas automáticas: `cd backend && python -m pytest`. Cubren el flujo por etapas, cobros en
   partes, firma y duplicados de webhooks, pagos que no aplican, cobros vencidos, la demo y los
   datos de complementos de pago.

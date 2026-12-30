@@ -8,7 +8,8 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, create_engine, text,
+    Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, create_engine, false,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 from sqlalchemy.types import TypeDecorator
@@ -241,6 +242,18 @@ class PagoSinAsignar(Base):
     clabe_ultimos4: Mapped[str | None] = mapped_column(String(4), nullable=True)
     clave_rastreo: Mapped[str | None] = mapped_column(String(64), nullable=True)
     resuelto: Mapped[bool] = mapped_column(Boolean, default=False)
+    avisado: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+
+
+class CorridaConciliacion(Base):
+    """Cada vez que se buscaron en pey los pagos de un negocio. negocio_id vacío = negocio principal."""
+    __tablename__ = "corridas_conciliacion"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    negocio_id: Mapped[int | None] = mapped_column(ForeignKey("negocios.id"), nullable=True, index=True)
+    fin: Mapped[datetime] = mapped_column(UTCDateTime, default=ahora)
+    ok: Mapped[bool] = mapped_column(Boolean)
+    encontrados: Mapped[int] = mapped_column(Integer, default=0)  # pagos que el webhook no trajo
+    avisado: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Sesion(Base):
@@ -279,12 +292,16 @@ class EventoWebhook(Base):
 
 
 def conectar(url: str):
-    kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {"pool_pre_ping": True}
+    if url.startswith("sqlite"):
+        kwargs = {"connect_args": {"check_same_thread": False}}
+    else:
+        kwargs = {"pool_pre_ping": True, "connect_args": {"connect_timeout": 5}}
     if url.startswith("postgres://"):  # Render/Heroku usan el prefijo viejo
         url = url.replace("postgres://", "postgresql+psycopg://", 1)
     elif url.startswith("postgresql://"):
         url = url.replace("postgresql://", "postgresql+psycopg://", 1)
-    return create_engine(url, **kwargs)
+    # Sin hide_parameters, un error de la base escribe tokens y CLABE en el registro
+    return create_engine(url, hide_parameters=True, **kwargs)
 
 
 def crear_motor(url: str):

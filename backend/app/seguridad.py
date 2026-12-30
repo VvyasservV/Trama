@@ -1,7 +1,6 @@
-"""Capas ASGI: cabeceras de seguridad y tope al tamaño de las peticiones. También limpia el registro de accesos."""
+"""Capas ASGI: cabeceras de seguridad y tope al tamaño de las peticiones."""
 from __future__ import annotations
 
-import logging
 import re
 
 from starlette.datastructures import MutableHeaders
@@ -66,20 +65,3 @@ class TopeDeCuerpo:
     async def _rechazar(self, scope, receive, send):
         respuesta = JSONResponse({"detail": "La petición es demasiado grande"}, 413, {"Connection": "close"})
         await respuesta(scope, receive, send)
-
-
-class OcultarEnlaces(logging.Filter):
-    """El token del enlace abre el pedido: no debe quedar en el registro de accesos."""
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        if isinstance(record.args, tuple):
-            record.args = tuple(re.sub(r"(/api/p/)[^/?\s]+", r"\1***", a) if isinstance(a, str) else a
-                                for a in record.args)
-        return True
-
-
-_ocultar = OcultarEnlaces()  # uno solo: addFilter no lo repite si la app se crea varias veces
-
-
-def cuidar_registros() -> None:
-    logging.getLogger("uvicorn.access").addFilter(_ocultar)

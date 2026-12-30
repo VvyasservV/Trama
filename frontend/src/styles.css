@@ -812,3 +812,5 @@ html { scrollbar-color: #3a322c #110e0c; }
   .burbuja, .burbuja-nota { animation: none; }
   .burbuja.escribiendo span { animation: none; }
 }
+
+.ver-mas { display: block; margin: 1rem auto 0; }

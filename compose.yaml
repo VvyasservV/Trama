@@ -1,0 +1,29 @@
+# Trama completa en local: pey simulado y Postgres, sin dinero real. Los datos se borran con `docker compose down`.
+services:
+  app:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]  # solo este equipo: con el simulador cualquiera puede marcar cobros como pagados
+    environment:
+      PEY_MODE: mock
+      PERMITIR_SIMULADOR: "true"
+      DATABASE_URL: postgresql://postgres:local@db:5432/trama
+      NEGOCIO_TOKEN: demo
+      CODIGO_JURADO: prueba
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/listo')"]
+      interval: 3s
+      timeout: 6s
+      retries: 20
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: local
+      POSTGRES_DB: trama
+    healthcheck:
+      # Por TCP: mientras se prepara, Postgres solo contesta por el socket
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "trama"]
+      interval: 2s
+      timeout: 3s
+      retries: 20

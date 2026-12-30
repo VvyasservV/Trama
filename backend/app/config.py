@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     # X-Forwarded-For no sirve, porque el visitante puede mandar la suya. Vacío = la IP de la conexión.
     cabecera_ip: str = ""
 
+    # Webhook de Slack o Discord para avisos de operación (ver app/avisos.py). Vacío = solo quedan en el registro.
+    avisos_url: str = ""
+    # Correo al que se piden los derechos ARCO. Sale en el aviso de privacidad.
+    contacto_privacidad: str = ""
+
     max_xml_kb: int = 1024
     frontend_dist: Path = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 

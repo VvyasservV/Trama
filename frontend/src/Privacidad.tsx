@@ -1,5 +1,5 @@
 // Texto base para el hackatón. Revísalo con alguien que sepa de protección de datos antes de operar en serio.
-export default function Privacidad() {
+export default function Privacidad({ contacto }: { contacto: string }) {
   return (
     <article className="tarjeta legal">
       <h1>Aviso de privacidad y condiciones</h1>
@@ -19,7 +19,10 @@ export default function Privacidad() {
           <strong>Si registras tu negocio:</strong> Trama es responsable de los datos de tu cuenta, que se describen abajo.
         </li>
       </ul>
-      <p>Para dudas escribe al correo de contacto publicado en la entrega del proyecto.</p>
+      <p>
+        Para dudas, o para pedir acceso, corrección o eliminación de tus datos, escribe a{" "}
+        {contacto ? <a href={`mailto:${contacto}`}>{contacto}</a> : "el negocio que te vendió"}.
+      </p>
 
       <h2>Qué datos tratamos y para qué</h2>
       <ul>

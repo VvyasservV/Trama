@@ -388,9 +388,30 @@ function Descargar({ token, clase, texto }: { token: string; clase: string; text
   );
 }
 
+const POR_PAGINA = 50; // las que manda el servidor
+
+/** Lista larga por partes. Al recargar vuelve a pedir todas las que ya se veían. */
+function usePartes<T extends { id: number }>(vista: string, token: string) {
+  const [partes, setPartes] = useState(1);
+  const carga = useCarga(useCallback(async () => {
+    const filas: T[] = [];
+    for (let i = 0; i < partes; i++) {
+      const desde = filas.length ? `?antes_de=${filas[filas.length - 1].id}` : "";
+      const nuevas = await api.neg.get<T[]>(vista + desde, token);
+      filas.push(...nuevas);
+      if (nuevas.length < POR_PAGINA) return { filas, hayMas: false };
+    }
+    return { filas, hayMas: true };
+  }, [vista, token, partes]));
+  const verMas = carga.datos?.hayMas && (
+    <button className="boton-secundario ver-mas" disabled={!carga.error && carga.datos.filas.length < partes * POR_PAGINA}
+      onClick={() => setPartes(carga.datos!.filas.length / POR_PAGINA + 1)}>Ver más</button>
+  );
+  return { carga, filas: carga.datos?.filas ?? null, verMas };
+}
+
 function Lista({ token }: { token: string }) {
-  const carga = useCarga(useCallback(() => api.neg.get<ResumenPedido[]>("pedidos", token), [token]));
-  const pedidos = carga.datos;
+  const { carga, filas: pedidos, verMas } = usePartes<ResumenPedido>("pedidos", token);
   if (!pedidos) return <EstadoCarga carga={carga} />;
   return (
     <section className="tarjeta">
@@ -413,6 +434,7 @@ function Lista({ token }: { token: string }) {
           ],
         }))} />
       )}
+      {verMas}
     </section>
   );
 }
@@ -792,8 +814,8 @@ function SinAsignar({ token }: { token: string }) {
 }
 
 function Pagos({ token }: { token: string }) {
-  const carga = useCarga(useCallback(() => api.neg.get<PagoAdmin[]>("pagos", token), [token]));
-  const { datos: pagos, recargar: cargar } = carga;
+  const { carga, filas: pagos, verMas } = usePartes<PagoAdmin>("pagos", token);
+  const cargar = carga.recargar;
   const [devolviendo, setDevolviendo] = useState<PagoAdmin | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const deshacer = async (id: number, monto: string) => {
@@ -840,6 +862,7 @@ function Pagos({ token }: { token: string }) {
           ],
         }))} />
       )}
+      {verMas}
       {devolviendo && (
         <Devolver key={devolviendo.id} token={token} pago={devolviendo} cerrar={(registrada) => {
           setDevolviendo(null);

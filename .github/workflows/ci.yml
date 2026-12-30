@@ -118,13 +118,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build -t trama:ci .
-      - name: Arranca y responde
+      - name: Arranca con Postgres y cobra
         run: |
-          docker run -d --name trama -e PEY_MODE=mock -e NEGOCIO_TOKEN=ci -p 8000:8000 trama:ci
-          for _ in $(seq 20); do
-            curl -fsS localhost:8000/api/salud && exit 0
-            sleep 1
-          done
-          docker logs trama
+          docker compose up --build --wait && python3 scripts/pago_simulado.py && exit 0
+          docker compose logs
           exit 1

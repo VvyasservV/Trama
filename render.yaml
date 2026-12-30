@@ -30,6 +30,10 @@ services:
         generateValue: true
       - key: CODIGO_JURADO
         sync: false
+      - key: AVISOS_URL
+        sync: false
+      - key: CONTACTO_PRIVACIDAD
+        sync: false
       - key: PRECIO_DEMO_MXN
         value: "1.00"
       - key: DATABASE_URL

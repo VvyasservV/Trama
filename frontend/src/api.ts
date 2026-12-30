@@ -86,6 +86,7 @@ export interface Config {
   precio_demo: string | null;
   limite_cobro: string;
   expiracion_seg: number;
+  contacto_privacidad: string;
 }
 
 export interface PagoAdmin {

@@ -100,3 +100,24 @@ test("no vuelve a consultar un pedido liquidado ni con la pestaña oculta", asyn
   await act(() => vi.advanceTimersByTimeAsync(120_000));
   expect(veces()).toBe(fin);
 });
+
+test("la lista de pedidos se pide por partes con «Ver más»", async () => {
+  const fila = (id: number) => ({ ...RESUMEN, id, folio: `TR-${id}` });
+  const primera = Array.from({ length: 50 }, (_, i) => fila(60 - i));
+  const s = servidor({
+    ...BASE, "GET /api/negocio/pedidos": [200, primera], "GET /api/negocio/pedidos?antes_de=11": [200, [fila(10), fila(9)]],
+  });
+  abrir("/pedidos");
+  fireEvent.click(await screen.findByRole("button", { name: "Ver más" }));
+  await screen.findByText("TR-9");
+  expect(screen.getByText("TR-60")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Ver más" })).toBeNull();
+  expect(s.pedidas.filter((r) => r.includes("antes_de"))).toHaveLength(1);
+});
+
+test("con pocos pedidos no aparece «Ver más»", async () => {
+  servidor({ ...BASE, "GET /api/negocio/pedidos": [200, [RESUMEN]] });
+  abrir("/pedidos");
+  await screen.findByText("TR-005");
+  expect(screen.queryByRole("button", { name: "Ver más" })).toBeNull();
+});

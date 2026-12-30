@@ -29,6 +29,7 @@ from .db import CERO, Avance, Cobro, Etapa, EventoWebhook, Pago, PagoSinAsignar,
 from .errores import LimiteError, TramaError
 from .limites import HORA, clave_limite, contar
 from .pey import ClientePey, PeyError
+from .registro import contexto
 from .storage import Cifrador
 from .textos import limpiar_texto
 
@@ -209,6 +210,7 @@ async def crear_cobro(db: Session, pey: ClientePey, cfg: Settings, etapa: Etapa,
                   telefono_ultimos4=telefono[-4:] if metodo == "push" else None)
     db.add(cobro)
     db.flush()
+    contexto(cobro_id=cobro.id)
     num_ref = cobro.num_ref = str(cobro.id % 10_000_000)  # pey pide 1 a 7 dígitos
     # El concepto lo ve quien paga en su banco: debe decir claramente qué paga
     concepto = f"{pedido.folio} {etapa.nombre}"[:40]
@@ -370,6 +372,7 @@ def registrar_transaccion(db: Session, cifrador: Cifrador, tx: dict, negocio_id:
 
 def _registrar_pago(db: Session, cifrador: Cifrador, cobro: Cobro, tx: dict) -> Pago | None:
     """Registra la transacción de forma idempotente. Regresa None si ya existía o no aplica."""
+    contexto(cobro_id=cobro.id)
     if not pertenece_al_cobro(cobro, tx):
         log.error("La transacción %s no corresponde al cobro %s", tx.get("id"), cobro.id)
         return None
@@ -406,6 +409,7 @@ def _registrar_pago(db: Session, cifrador: Cifrador, cobro: Cobro, tx: dict) -> 
 async def procesar_evento(db: Session, pey: ClientePey, cifrador: Cifrador, webhook_id: str, evento: dict,
                           *, negocio_id: int | None = None, revisar_negocio: bool = False) -> str:
     """Procesa un webhook ya verificado. Regresa un texto corto para logs."""
+    contexto(webhook_id=webhook_id)
     tipo = evento.get("type", "")
     previo = db.get(EventoWebhook, webhook_id)
     if previo and previo.procesado:

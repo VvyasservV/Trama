@@ -19,3 +19,10 @@ test("si el servidor está dormido lo dice y reintenta solo", async () => {
   expect(intentos).toBe(3);
   screen.getByText("Mesa de nogal");
 });
+
+test("el aviso de privacidad muestra el contacto configurado", async () => {
+  window.location.hash = "#/privacidad";
+  servidor({ "GET /api/config": [200, { ...CONFIG, contacto_privacidad: "datos@example.com" }] });
+  render(<App />);
+  expect((await screen.findByRole("link", { name: "datos@example.com" })).getAttribute("href")).toBe("mailto:datos@example.com");
+});

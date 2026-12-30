@@ -59,7 +59,7 @@ export default function App() {
   }
   else if (ruta.startsWith("p/")) pagina = <Cliente key={ruta} token={ruta.slice(2)} config={config} />;
   else if (ruta.startsWith("negocio")) pagina = <Negocio config={config} ruta={ruta} />;
-  else if (ruta === "privacidad") pagina = <Privacidad />;
+  else if (ruta === "privacidad") pagina = <Privacidad contacto={config.contacto_privacidad} />;
   else pagina = <Inicio config={config} />;
 
   return (

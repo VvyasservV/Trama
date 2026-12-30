@@ -44,6 +44,7 @@ export function servidor(rutas: Record<string, Respuesta | ((opciones: RequestIn
 
 export const CONFIG: Config = {
   negocio: "Taller", simulado: false, demo: false, precio_demo: null, limite_cobro: "8000", expiracion_seg: 600,
+  contacto_privacidad: "",
 };
 
 export function pedido(cobro: Partial<NonNullable<Pedido["etapas"][0]["cobro"]>> | null, extra: Partial<Pedido> = {}): Pedido {

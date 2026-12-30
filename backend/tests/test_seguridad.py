@@ -54,10 +54,9 @@ def test_limite_de_tamano_sin_content_length(app):
     assert len(enviados) < 20  # deja de leer al pasarse
 
 
-def test_registros_no_muestran_el_enlace_de_pago(app, caplog):
+def test_uvicorn_no_registra_los_accesos_por_su_cuenta(app):
+    """Su registro trae la ruta con el token. Lo reemplaza app/registro.py, que lo tapa."""
     log = logging.getLogger("uvicorn.access")
-    with caplog.at_level(logging.INFO, logger="uvicorn.access"):
-        for ruta in ("/api/p/TOKEN-SECRETO", "/api/p/TOKEN-SECRETO/etapas/1/cobro?x=1", "/api/config"):
-            log.info('%s - "%s %s HTTP/%s" %d', "1.1.1.1:1", "GET", ruta, "1.1", 200)
-    assert "TOKEN-SECRETO" not in caplog.text
-    assert "/api/p/***/etapas/1/cobro?x=1" in caplog.text and "/api/config" in caplog.text
+    # pytest agrega los suyos para capturar
+    propios = [h for h in log.handlers if not type(h).__module__.startswith("_pytest")]
+    assert (propios, log.propagate) == ([], False)
