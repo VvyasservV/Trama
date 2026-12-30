@@ -115,7 +115,8 @@ async def test_caido_no_repite_una_consulta_que_agoto_el_tiempo():
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("raro", [{"id": "b"}, {"id": "b", "dateCreated": "ayer"}, None])
+@pytest.mark.parametrize("raro", [{"id": "b"}, {"id": "b", "dateCreated": "ayer"}, {"id": "b", "dateCreated": True},
+                                  {"id": "b", "dateCreated": False}, None])
 async def test_un_registro_sin_fecha_valida_no_corta_la_busqueda(raro):
     """Antes contaba como antiguo: se perdía ese registro y todas las páginas siguientes."""
     paginas = [[{"id": "c", "dateCreated": 300}, raro],

@@ -142,7 +142,8 @@ class PeyHttp:
 def _anterior(tx: Any, limite: float) -> bool:
     """Un registro sin fecha válida no cuenta como antiguo: cortaría la búsqueda y ocultaría los siguientes."""
     fecha = tx.get("dateCreated") if isinstance(tx, dict) else None
-    return isinstance(fecha, int | float) and fecha < limite
+    # En Python True y False también son enteros
+    return isinstance(fecha, int | float) and not isinstance(fecha, bool) and fecha < limite
 
 
 class PeySimulado:

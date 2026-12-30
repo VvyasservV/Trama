@@ -242,7 +242,7 @@ async def crear_cobro(db: Session, pey: ClientePey, cfg: Settings, etapa: Etapa,
 def id_valido(tx: dict) -> bool:
     """Sin un id que quepa en la base no se puede registrar el pago ni saber si ya estaba."""
     tx_id = tx.get("id")
-    return isinstance(tx_id, str) and 0 < len(tx_id) <= 64 and tx_id.isprintable()
+    return isinstance(tx_id, str) and bool(tx_id.strip()) and len(tx_id) <= 64 and tx_id.isprintable()
 
 
 def _referencia(tx: dict) -> str | None:

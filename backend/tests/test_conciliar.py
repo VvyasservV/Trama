@@ -205,7 +205,7 @@ def test_conciliar_una_transaccion_rara_no_detiene_a_las_demas(client, app):
 
 
 @pytest.mark.parametrize("dato", [
-    {"id": None}, {"id": ""}, {"id": 123}, {"id": ["x"]}, {"id": "x" * 65}, {"id": "a\x00b"}, "sin id", "no es un objeto",
+    {"id": None}, {"id": ""}, {"id": "   "}, {"id": 123}, {"id": ["x"]}, {"id": "x" * 65}, {"id": "a\x00b"}, "sin id", "no es un objeto",
 ])
 def test_conciliar_un_registro_sin_id_valido_no_detiene_a_los_demas(client, app, caplog, dato):
     p = nuevo_pedido(client)
