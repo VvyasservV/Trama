@@ -239,6 +239,12 @@ async def crear_cobro(db: Session, pey: ClientePey, cfg: Settings, etapa: Etapa,
     return cobro
 
 
+def id_valido(tx: dict) -> bool:
+    """Sin un id que quepa en la base no se puede registrar el pago ni saber si ya estaba."""
+    tx_id = tx.get("id")
+    return isinstance(tx_id, str) and 0 < len(tx_id) <= 64 and tx_id.isprintable()
+
+
 def _referencia(tx: dict) -> str | None:
     """La referencia que mandamos en metadata al crear el cobro."""
     return ((tx.get("metadata") or {}).get("externalMetadata") or {}).get("cobro")
@@ -468,7 +474,7 @@ async def revisar_cobro(db: Session, pey: ClientePey, cifrador: Cifrador, cobro:
     except (PeyError, TimeoutError) as exc:
         log.warning("No pude confirmar el cobro %s con pey: %s", cobro.id, exc)
         return
-    for t in (t for t in txs if t.get("status") == "PAID"):
+    for t in (t for t in txs if t.get("status") == "PAID" and id_valido(t)):
         _registrar_pago(db, cifrador, cobro, t)
     bloquear_pedido(db, cobro.etapa.pedido_id)
     if cobro.estado == "pendiente":

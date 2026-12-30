@@ -114,6 +114,16 @@ python -m app.conciliar
 
 Los pagos que entraron con la llave del negocio y no son de ningún pedido aparecen en el panel, en Pagos.
 
+Si la app estuvo apagada más de tres días, o la llave de pey dejó de funcionar ese tiempo, busca más atrás al
+recuperarla. Se puede repetir sin duplicar pagos:
+
+```bash
+python -m app.conciliar --dias 10
+```
+
+Si el resultado trae `error`, pey no respondió o mandó datos que no se pudieron leer. Compara esos días con las
+transacciones del portal de pey antes de darlos por revisados.
+
 ## Base de datos
 
 El esquema se cambia con Alembic. La app aplica las migraciones pendientes al arrancar, también sobre bases creadas

@@ -112,3 +112,15 @@ async def test_caido_no_repite_una_consulta_que_agoto_el_tiempo():
     with pytest.raises(PeyError):
         await cliente_con(lento, reqs).transaccion("t")
     assert len(reqs) == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("raro", [{"id": "b"}, {"id": "b", "dateCreated": "ayer"}, None])
+async def test_un_registro_sin_fecha_valida_no_corta_la_busqueda(raro):
+    """Antes contaba como antiguo: se perdía ese registro y todas las páginas siguientes."""
+    paginas = [[{"id": "c", "dateCreated": 300}, raro],
+               [{"id": "a", "dateCreated": 200}, {"id": "vieja", "dateCreated": 50}],
+               [{"id": "no se pide", "dateCreated": 40}]]
+    c = cliente_con(paginado(paginas), [])
+    txs = await c.transacciones_desde(datetime.fromtimestamp(100, tz=timezone.utc))
+    assert txs == [paginas[0][0], raro, paginas[1][0]]

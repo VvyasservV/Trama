@@ -204,6 +204,53 @@ def test_conciliar_una_transaccion_rara_no_detiene_a_las_demas(client, app):
     assert correr_conciliacion(app) == {"error": 1, "pagado": 1}
 
 
+@pytest.mark.parametrize("dato", [
+    {"id": None}, {"id": ""}, {"id": 123}, {"id": ["x"]}, {"id": "x" * 65}, {"id": "a\x00b"}, "sin id", "no es un objeto",
+])
+def test_conciliar_un_registro_sin_id_valido_no_detiene_a_los_demas(client, app, caplog, dato):
+    p = nuevo_pedido(client)
+    pago_en_pey(app, cobrar(client, p["token"], 1)["id"])
+    [buena] = app.state.estado.pey.transacciones.values()
+    rara = {**buena, "metadata": {"clabe": "999999999999999999"}}
+    if isinstance(dato, dict):
+        rara.update(dato)
+    elif dato == "sin id":
+        del rara["id"]
+    else:
+        rara = dato
+
+    async def lote(desde):
+        return [rara, buena, rara]
+    app.state.estado.pey.transacciones_desde = lote
+    assert correr_conciliacion(app) == {"error": 2, "pagado": 1}
+    assert etapa1(client, p)["estado"] == "pagada"
+    assert "2 transacciones" in caplog.text and "999999999999999999" not in caplog.text
+
+
+def test_visita_un_registro_sin_id_no_rompe_la_pagina_del_pedido(client, app):
+    p = nuevo_pedido(client)
+    c = cobrar(client, p["token"], 1)
+    pago_en_pey(app, c["id"])
+    [buena] = app.state.estado.pey.transacciones.values()
+
+    async def lote(idc):
+        return [{k: v for k, v in buena.items() if k != "id"}, buena]
+    app.state.estado.pey.transacciones_qr = lote
+    vencer(app, c["id"])
+    r = client.get(f"/api/p/{p['token']}")
+    assert r.status_code == 200 and r.json()["etapas"][0]["estado"] == "pagada"
+
+
+def test_conciliar_con_una_ventana_mayor_encuentra_lo_anterior_a_72_horas(client, app):
+    p = nuevo_pedido(client)
+    pago_en_pey(app, cobrar(client, p["token"], 1)["id"])
+    for tx in app.state.estado.pey.transacciones.values():
+        tx["dateCreated"] -= 5 * 24 * 3600
+    assert correr_conciliacion(app) == {}
+    assert asyncio.run(conciliar(app.state.estado, timedelta(days=7))) == {"pagado": 1}
+    assert etapa1(client, p)["estado"] == "pagada"
+
+
 # ---------------------------------------------------------------- pagos sin pedido
 
 def pago_ajeno(app, monto=250.0):

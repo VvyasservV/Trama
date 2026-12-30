@@ -132,11 +132,17 @@ class PeyHttp:
         """Todas las transacciones de la llave creadas desde esa fecha. pey las manda de la más nueva a la más vieja."""
         limite, salida = desde.timestamp(), []
         async for pagina in self._paginas("/transaction/api-key"):
-            recientes = [t for t in pagina if (t.get("dateCreated") or 0) >= limite]
+            recientes = [t for t in pagina if not _anterior(t, limite)]
             salida += recientes
             if len(recientes) < len(pagina):
                 break
         return salida
+
+
+def _anterior(tx: Any, limite: float) -> bool:
+    """Un registro sin fecha válida no cuenta como antiguo: cortaría la búsqueda y ocultaría los siguientes."""
+    fecha = tx.get("dateCreated") if isinstance(tx, dict) else None
+    return isinstance(fecha, int | float) and fecha < limite
 
 
 class PeySimulado:
