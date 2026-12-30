@@ -12,7 +12,8 @@ function rutaActual() {
 export default function App() {
   const [ruta, setRuta] = useState(rutaActual());
   const [config, setConfig] = useState<Config | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [despertando, setDespertando] = useState(false);
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     const alCambiar = () => {
@@ -23,15 +24,41 @@ export default function App() {
     return () => window.removeEventListener("hashchange", alCambiar);
   }, []);
 
+  // El servidor gratuito se duerme sin visitas y tarda en contestar la primera
   useEffect(() => {
-    api.config().then(setConfig).catch((e) => setError(e.message));
-  }, []);
+    let vivo = true;
+    let reloj: ReturnType<typeof setTimeout> | undefined;
+    const lento = setTimeout(() => setDespertando(true), 4000);
+    const pedir = async (n: number) => {
+      try {
+        const c = await api.config();
+        if (vivo) setConfig(c);
+        clearTimeout(lento);
+      } catch {
+        if (!vivo) return;
+        setDespertando(true);
+        reloj = setTimeout(() => pedir(n + 1), Math.min(1000 * 2 ** n, 10_000));
+      }
+    };
+    pedir(0);
+    return () => {
+      vivo = false;
+      clearTimeout(lento);
+      clearTimeout(reloj);
+    };
+  }, [intento]);
 
   let pagina;
-  if (error) pagina = <div className="tarjeta error">No pude conectar con el servidor: {error}</div>;
-  else if (!config) pagina = <p className="cargando">Cargando…</p>;
-  else if (ruta.startsWith("p/")) pagina = <Cliente token={ruta.slice(2)} config={config} />;
-  else if (ruta.startsWith("negocio")) pagina = <Negocio config={config} />;
+  if (!config) {
+    pagina = despertando ? (
+      <section className="tarjeta">
+        <p role="status">Despertando el servidor… Puede tardar hasta un minuto. Esta página se abre sola; si no, revisa tu internet.</p>
+        <button className="boton-secundario" onClick={() => setIntento((i) => i + 1)}>Reintentar ahora</button>
+      </section>
+    ) : <p className="cargando">Cargando…</p>;
+  }
+  else if (ruta.startsWith("p/")) pagina = <Cliente key={ruta} token={ruta.slice(2)} config={config} />;
+  else if (ruta.startsWith("negocio")) pagina = <Negocio config={config} ruta={ruta} />;
   else if (ruta === "privacidad") pagina = <Privacidad />;
   else pagina = <Inicio config={config} />;
 

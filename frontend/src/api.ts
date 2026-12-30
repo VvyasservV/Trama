@@ -39,6 +39,7 @@ export interface Complemento {
 }
 
 export interface Pedido {
+  version: string;
   id: number | null;
   folio: string;
   token: string;
@@ -113,7 +114,12 @@ export interface Registro {
   pey_api_key: string;
 }
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /** Código HTTP; 0 si no hubo respuesta. */
+  constructor(mensaje: string, readonly status = 0) {
+    super(mensaje);
+  }
+}
 
 async function pedir<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
   let resp: Response;
@@ -131,9 +137,26 @@ async function pedir<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
     } catch {
       /* sin JSON */
     }
-    throw new ApiError(mensaje);
+    throw new ApiError(mensaje, resp.status);
   }
   return resp.json() as Promise<T>;
+}
+
+const AL_VENCER = "trama:sesion-vencida";
+/** Avisa cuando el servidor rechaza una sesión del panel. Regresa la función para dejar de escuchar. */
+export function alVencerSesion(f: (token: string) => void) {
+  const oir = (e: Event) => f((e as CustomEvent<string>).detail);
+  window.addEventListener(AL_VENCER, oir);
+  return () => window.removeEventListener(AL_VENCER, oir);
+}
+
+async function conSesion<T>(token: string, f: () => Promise<T>): Promise<T> {
+  try {
+    return await f();
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) window.dispatchEvent(new CustomEvent(AL_VENCER, { detail: token }));
+    throw e;
+  }
 }
 
 const json = (metodo: string, cuerpo: unknown, token?: string): RequestInit => ({
@@ -146,6 +169,8 @@ export const api = {
   config: () => pedir<Config>("/api/config"),
   // Cliente (público)
   pedido: (token: string) => pedir<Pedido>(`/api/p/${token}`),
+  estado: (token: string) => pedir<{ version: string }>(`/api/p/${token}/estado`),
+  comprobar: (token: string, orden: number) => pedir<Pedido>(`/api/p/${token}/etapas/${orden}/comprobar`, { method: "POST" }),
   cobrar: (token: string, orden: number, metodo: "qr" | "push", telefono: string | null, reemplazar = false) =>
     pedir<Pedido>(`/api/p/${token}/etapas/${orden}/cobro`, json("POST", { metodo, telefono, reemplazar })),
   demo: (codigo: string) => pedir<{ token: string; folio: string }>("/api/demo", json("POST", { codigo })),
@@ -158,22 +183,26 @@ export const api = {
   // Negocio (con contraseña o sesión)
   neg: {
     get: <T,>(ruta: string, token: string) =>
-      pedir<T>(`/api/negocio/${ruta}`, { headers: { Authorization: `Bearer ${token}` } }),
-    post: <T,>(ruta: string, token: string, cuerpo: unknown = {}) => pedir<T>(`/api/negocio/${ruta}`, json("POST", cuerpo, token)),
-    put: <T,>(ruta: string, token: string, cuerpo: unknown) => pedir<T>(`/api/negocio/${ruta}`, json("PUT", cuerpo, token)),
+      conSesion(token, () => pedir<T>(`/api/negocio/${ruta}`, { headers: { Authorization: `Bearer ${token}` } })),
+    post: <T,>(ruta: string, token: string, cuerpo: unknown = {}) =>
+      conSesion(token, () => pedir<T>(`/api/negocio/${ruta}`, json("POST", cuerpo, token))),
+    put: <T,>(ruta: string, token: string, cuerpo: unknown) =>
+      conSesion(token, () => pedir<T>(`/api/negocio/${ruta}`, json("PUT", cuerpo, token))),
     subir: <T,>(ruta: string, token: string, archivo: File) => {
       const fd = new FormData();
       fd.append("archivo", archivo, archivo.name);
-      return pedir<T>(`/api/negocio/${ruta}`, { method: "POST", body: fd, headers: { Authorization: `Bearer ${token}` } });
+      return conSesion(token, () =>
+        pedir<T>(`/api/negocio/${ruta}`, { method: "POST", body: fd, headers: { Authorization: `Bearer ${token}` } }));
     },
-    descargar: async (ruta: string, token: string, nombre: string) => {
-      const r = await fetch(`/api/negocio/${ruta}`, { headers: { Authorization: `Bearer ${token}` } });
-      if (!r.ok) throw new ApiError("No se pudo descargar");
+    descargar: (ruta: string, token: string, nombre: string) => conSesion(token, async () => {
+      const r = await fetch(`/api/negocio/${ruta}`, { headers: { Authorization: `Bearer ${token}` } })
+        .catch(() => { throw new ApiError("No hay conexión con el servidor. Revisa tu internet."); });
+      if (!r.ok) throw new ApiError("No se pudo descargar", r.status);
       const url = URL.createObjectURL(await r.blob());
       const a = Object.assign(document.createElement("a"), { href: url, download: nombre });
       a.click();
       URL.revokeObjectURL(url);
-    },
+    }),
   },
 };
 
@@ -201,3 +230,12 @@ export const almacen = {
     }
   },
 };
+
+export async function copiar(texto: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch {
+    return false; // sin permiso, o la página no va por HTTPS
+  }
+}

@@ -13,6 +13,10 @@ class NoAplica(TramaError):
     status = 409
 
 
+class NoDisponible(TramaError):
+    status = 503
+
+
 class LimiteError(TramaError):
     status = 429
 

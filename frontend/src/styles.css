@@ -156,7 +156,7 @@ p, li { text-wrap: pretty; }
 .tabla td, .kpi-valor, .numero-grande, .etapa-titulo span, .historial-fecha { font-variant-numeric: tabular-nums; }
 
 /* ---------- Botones ---------- */
-.boton-principal, .boton-secundario, .boton-simular, .chip, .selector button, .pestanas button:not(.enlace) {
+.boton-principal, .boton-secundario, .boton-simular, .chip, .selector :is(button, label), .pestanas a {
   -webkit-tap-highlight-color: transparent;
   transition:
     transform var(--rapido) var(--ease-out),
@@ -166,7 +166,7 @@ p, li { text-wrap: pretty; }
     box-shadow var(--rapido) var(--ease-out);
 }
 .boton-principal:active:not(:disabled), .boton-secundario:active:not(:disabled), .boton-simular:active,
-.chip:active, .selector button:active, .pestanas button:not(.enlace):active { transform: scale(0.97); }
+.chip:active, .selector :is(button, label):active, .pestanas a:active { transform: scale(0.97); }
 
 .boton-principal {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 48px;
@@ -218,12 +218,18 @@ p, li { text-wrap: pretty; }
   display: inline-flex; background: var(--fondo-hundido); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 1rem;
   max-width: 100%;
 }
-.selector button {
+.selector :is(button, label) {
   border: none; background: none; padding: 0.55rem 1rem; min-height: 40px; border-radius: 9px; cursor: pointer;
   font: inherit; font-size: 0.94rem; font-weight: 550; color: var(--gris);
 }
-.selector button:hover:not(.activo) { color: var(--nogal); }
-.selector button.activo { background: var(--blanco); color: var(--nogal); box-shadow: var(--sombra-2); }
+.selector :is(button, label):hover:not(.activo) { color: var(--nogal); }
+.selector :is(button, label).activo { background: var(--blanco); color: var(--nogal); box-shadow: var(--sombra-2); }
+
+.selector label { position: relative; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+.selector input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.selector label:has(:focus-visible) { outline: 2px solid var(--verde); outline-offset: 2px; }
+.solo-lector { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.acciones-cobro { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.5rem 1rem; margin-top: 1rem; }
 
 /* ---------- Inicio ---------- */
 /* Registrada como color para que el cambio de acento se interpole (también dentro de degradados) */
@@ -500,12 +506,12 @@ p, li { text-wrap: pretty; }
 .encabezado-panel { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-top: 0.5rem; }
 .encabezado-panel h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.3rem); }
 .pestanas { display: flex; gap: 0.3rem; flex-wrap: wrap; align-items: center; background: var(--fondo-hundido); padding: 4px; border-radius: 999px; }
-.pestanas button:not(.enlace) {
-  border: none; background: transparent; border-radius: 999px; padding: 0.45rem 0.95rem; min-height: 38px;
+.pestanas a {
+  display: inline-flex; align-items: center; text-decoration: none; border: none; background: transparent; border-radius: 999px; padding: 0.45rem 0.95rem; min-height: 38px;
   font: inherit; font-size: 0.92rem; font-weight: 550; cursor: pointer; color: var(--gris);
 }
-.pestanas button:not(.enlace):hover:not(.activo) { color: var(--nogal); }
-.pestanas button.activo { background: var(--blanco); color: var(--nogal); box-shadow: var(--sombra-2); }
+.pestanas a:hover:not(.activo) { color: var(--nogal); }
+.pestanas a.activo { background: var(--blanco); color: var(--nogal); box-shadow: var(--sombra-2); }
 .pestanas .enlace { padding: 0.4rem 0.8rem; font-size: 0.92rem; }
 .volver { margin-top: 0.75rem; }
 
@@ -553,8 +559,7 @@ p, li { text-wrap: pretty; }
 .tabla td { border-bottom: 1px solid var(--borde); padding: 0.65rem 0.5rem; }
 .tabla tbody tr:last-child td { border-bottom: none; }
 .tabla.clicable tbody tr { cursor: pointer; transition: background-color var(--rapido) var(--ease-out); }
-.tabla.clicable tbody tr:hover, .tabla.clicable tbody tr:focus-visible { background: var(--tinte); outline: none; }
-.tabla.clicable tbody tr:focus-visible { outline: 2px solid var(--verde); outline-offset: -2px; }
+.tabla.clicable tbody tr:hover { background: var(--tinte); }
 
 .etiqueta {
   display: inline-block; font-size: 0.76rem; font-weight: 600; padding: 0.15rem 0.55rem; border-radius: 999px;
@@ -609,7 +614,12 @@ p, li { text-wrap: pretty; }
 @media (max-width: 560px) {
   .pagina { padding: 0 1rem 1.5rem; }
   .encabezado-sitio nav a { padding: 0.5rem; font-size: 0.9rem; }
-  .tabla { display: block; overflow-x: auto; white-space: nowrap; }
+  .tabla, .tabla tbody { display: block; }
+  .tabla thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tabla tr { display: block; border: 1px solid var(--borde); border-radius: var(--radio-chico); padding: 0.35rem 0.8rem; margin-top: 0.6rem; }
+  .tabla td { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; border: none; padding: 0.35rem 0; }
+  .tabla td::before { content: attr(data-etiqueta); color: var(--gris); font-size: 0.82rem; font-weight: 600; flex: none; }
+  .tabla td > div { text-align: right; overflow-wrap: anywhere; min-width: 0; }
   .tarjeta { padding: 1.1rem; }
   .linea-ejemplo { grid-template-columns: 1fr; border-top: none; gap: 0; margin-top: 2rem; }
   .paso-ejemplo { padding: 0.9rem 0; border-top: 1px solid var(--borde-fuerte); }
@@ -617,7 +627,7 @@ p, li { text-wrap: pretty; }
   .etapa { gap: 0.7rem; }
   .etapa-cuerpo, .etapa.por_cobrar .etapa-cuerpo { padding: 0.85rem 0.9rem 1rem; }
   .selector { display: flex; }
-  .selector button { flex: 1; padding: 0.55rem 0.5rem; }
+  .selector :is(button, label) { flex: 1; padding: 0.55rem 0.5rem; }
   .opciones-pago .boton-principal, .boton-simular { width: 100%; }
   .resumen-pedido .fila-resumen { flex-direction: column; gap: 0.6rem; }
   .resumen-pedido .derecha { text-align: left; margin-left: 0; }
@@ -637,7 +647,7 @@ p, li { text-wrap: pretty; }
   .muestra-cambio { animation-name: aparecer; filter: none; }
   .tipo:active { transform: none; }
   .boton-principal:active:not(:disabled), .boton-secundario:active:not(:disabled), .boton-simular:active,
-  .chip:active, .selector button:active, .pestanas button:not(.enlace):active { transform: none; }
+  .chip:active, .selector :is(button, label):active, .pestanas a:active { transform: none; }
 }
 
 /* ---------- Tema: fondo negro (60), crema (30), acento (10) ----------

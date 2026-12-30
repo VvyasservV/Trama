@@ -1,47 +1,88 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  almacen, api, fechaCorta, pesos, type Config, type CuentaNegocio, type PagoAdmin, type Pedido, type ResumenPedido,
+  almacen, alVencerSesion, api, copiar, fechaCorta, pesos, type Config, type CuentaNegocio, type PagoAdmin,
+  type Pedido, type ResumenPedido,
 } from "./api";
+import { EstadoCarga, useCarga } from "./carga";
 import Devolver from "./Devolver";
 import { NOMBRES_GIROS } from "./Inicio";
+import Tabla from "./Tabla";
 
 const CLAVE = "trama_negocio";
 type Vista = "metricas" | "pedidos" | "nuevo" | "pagos" | "cuenta" | number;
 
-export default function Negocio({ config }: { config: Config }) {
+const enlaceDe = (v: Vista) => `#/negocio/${typeof v === "number" ? `pedidos/${v}` : v}`;
+const irA = (v: Vista) => { window.location.hash = enlaceDe(v); };
+function vistaDe(ruta: string): Vista {
+  const [, seccion, id] = ruta.split("/");
+  if (seccion === "pedidos" && /^\d+$/.test(id ?? "")) return Number(id);
+  return seccion === "pedidos" || seccion === "nuevo" || seccion === "pagos" || seccion === "cuenta" ? seccion : "metricas";
+}
+
+export default function Negocio({ config, ruta }: { config: Config; ruta: string }) {
   const [token, setToken] = useState(almacen.leer(CLAVE) ?? "");
   const [cuenta, setCuenta] = useState<CuentaNegocio | null>(null);
-  const [vista, setVista] = useState<Vista>("metricas");
+  const [vencida, setVencida] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const vista = vistaDe(ruta);
+  const actual = useRef({ token, cuenta });
+  actual.current = { token, cuenta };
 
-  const abrir = useCallback(async (t: string, primera: Vista = "metricas") => {
+  const abrir = useCallback(async (t: string, primera?: Vista) => {
     const c = await api.neg.get<CuentaNegocio>("cuenta", t);
+    const antes = actual.current.cuenta;
     almacen.guardar(CLAVE, t);
     setToken(t);
     setCuenta(c);
-    setVista(primera);
+    setVencida(false);
+    if (primera) irA(primera);
+    else if (antes && antes.correo !== c.correo) irA("metricas"); // entró otro negocio: lo que se veía no es suyo
   }, []);
 
-  useEffect(() => {
-    if (token) abrir(token).catch(() => almacen.guardar(CLAVE, null));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => alVencerSesion((t) => {
+    if (t !== actual.current.token) return; // una consulta con la sesión anterior
+    almacen.guardar(CLAVE, null);
+    setVencida(true);
+  }), []);
 
-  if (!cuenta) return <Acceso config={config} abrir={abrir} />;
+  const reabrir = useCallback(() => {
+    setError(null);
+    if (token) abrir(token).catch((e) => setError((e as Error).message));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(reabrir, [reabrir]);
+
+  const acceso = <Acceso config={config} abrir={abrir} vencida={vencida} />;
+  if (!cuenta) {
+    if (!token || vencida) return acceso;
+    if (!error) return <p className="cargando">Cargando…</p>;
+    return (
+      <div className="tarjeta error" role="alert">
+        <p>{error}</p>
+        <button className="boton-secundario" onClick={reabrir}>Reintentar</button>
+      </div>
+    );
+  }
 
   const salir = () => {
     api.neg.post("salir", token).catch(() => { /* la sesión vence sola en 12 horas */ });
-    almacen.guardar(CLAVE, null); setCuenta(null);
+    almacen.guardar(CLAVE, null);
+    setCuenta(null);
     setToken("");
+    irA("metricas");
   };
   const pestanas: [Vista, string][] = [
     ["metricas", "Resumen"], ["pedidos", "Pedidos"], ["nuevo", "+ Nuevo pedido"], ["pagos", "Pagos"], ["cuenta", "Cuenta"],
   ];
+  // Con la sesión vencida el panel se oculta sin desmontarse, para no perder lo que se estaba escribiendo
   return (
-    <div className="panel">
+    <>
+    {vencida && acceso}
+    <div className="panel" hidden={vencida} key={cuenta.correo ?? "principal"}>
       <div className="encabezado-panel">
         <h1>{cuenta.nombre}</h1>
-        <nav className="pestanas">
+        <nav className="pestanas" aria-label="Panel">
           {pestanas.map(([k, t]) => (
-            <button key={String(k)} className={vista === k ? "activo" : ""} onClick={() => setVista(k)}>{t}</button>
+            <a key={k} href={enlaceDe(k)} className={vista === k ? "activo" : ""} aria-current={vista === k ? "page" : undefined}>{t}</a>
           ))}
           <button className="enlace" onClick={salir}>Salir</button>
         </nav>
@@ -49,22 +90,25 @@ export default function Negocio({ config }: { config: Config }) {
       {!cuenta.webhook_listo && vista !== "cuenta" && (
         <div className="aviso-pendiente" role="status">
           <span>Falta conectar tu webhook de pey para que los pagos se confirmen solos.</span>
-          <button className="enlace" onClick={() => setVista("cuenta")}>Conectarlo</button>
+          <a className="enlace" href={enlaceDe("cuenta")}>Conectarlo</a>
         </div>
       )}
       <div key={String(vista)} className="entrada-suave">
       {vista === "metricas" && <Metricas token={token} />}
-      {vista === "pedidos" && <Lista token={token} abrir={(id) => setVista(id)} />}
-      {vista === "nuevo" && <NuevoPedido token={token} config={config} creado={(id) => setVista(id)} />}
+      {vista === "pedidos" && <Lista token={token} />}
+      {vista === "nuevo" && <NuevoPedido token={token} config={config} creado={irA} />}
       {vista === "pagos" && <><SinAsignar token={token} /><Pagos token={token} /></>}
       {vista === "cuenta" && <Cuenta token={token} cuenta={cuenta} cambio={(t = token) => abrir(t, "cuenta")} />}
-      {typeof vista === "number" && <Detalle token={token} id={vista} volver={() => setVista("pedidos")} />}
+      {typeof vista === "number" && <Detalle token={token} id={vista} />}
       </div>
     </div>
+    </>
   );
 }
 
-function Acceso({ config, abrir }: { config: Config; abrir: (t: string, primera?: Vista) => Promise<void> }) {
+function Acceso({ config, abrir, vencida }: {
+  config: Config; abrir: (t: string, primera?: Vista) => Promise<void>; vencida: boolean;
+}) {
   const [modo, setModo] = useState<"entrar" | "registro">("entrar");
   const [correo, setCorreo] = useState("");
   const [clave, setClave] = useState("");
@@ -95,10 +139,11 @@ function Acceso({ config, abrir }: { config: Config; abrir: (t: string, primera?
 
   return (
     <section className="tarjeta panel-login entrada">
-      <div className="selector acceso-selector" role="tablist">
-        <button type="button" role="tab" aria-selected={modo === "entrar"} className={modo === "entrar" ? "activo" : ""}
+      {vencida && <p className="nota" role="status">Tu sesión venció. Entra de nuevo para seguir donde ibas.</p>}
+      <div className="selector acceso-selector">
+        <button type="button" aria-pressed={modo === "entrar"} className={modo === "entrar" ? "activo" : ""}
           onClick={() => { setModo("entrar"); setError(null); }}>Entrar</button>
-        <button type="button" role="tab" aria-selected={modo === "registro"} className={modo === "registro" ? "activo" : ""}
+        <button type="button" aria-pressed={modo === "registro"} className={modo === "registro" ? "activo" : ""}
           onClick={() => { setModo("registro"); setError(null); }}>Registrar mi negocio</button>
       </div>
       <h1>{modo === "entrar" ? "Entra a tu panel" : "Cobra tus pedidos por etapas"}</h1>
@@ -156,14 +201,10 @@ function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegoci
   const [copiado, setCopiado] = useState(false);
   const url = `${window.location.origin}${cuenta.webhook_ruta}`;
 
-  const copiar = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 1500);
-    } catch {
-      /* el usuario puede copiarla a mano */
-    }
+  const copiarUrl = async () => {
+    if (!await copiar(url)) return; // se puede copiar a mano
+    setCopiado(true);
+    setTimeout(() => setCopiado(false), 1500);
   };
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -203,7 +244,7 @@ function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegoci
               <li>
                 Pega esta URL:
                 <span className="url-webhook"><code>{url}</code>
-                  <button type="button" className="enlace" onClick={copiar}>{copiado ? "Copiada" : "Copiar"}</button>
+                  <button type="button" className="enlace" onClick={copiarUrl}>{copiado ? "Copiada" : "Copiar"}</button>
                 </span>
               </li>
               <li>Copia el secreto que te muestra pey (empieza con whsec_) y pégalo aquí.</li>
@@ -334,35 +375,43 @@ function Actividad({ token }: { token: string }) {
   );
 }
 
-function Lista({ token, abrir }: { token: string; abrir: (id: number) => void }) {
-  const [pedidos, setPedidos] = useState<ResumenPedido[] | null>(null);
-  useEffect(() => {
-    api.neg.get<ResumenPedido[]>("pedidos", token).then(setPedidos);
-  }, [token]);
-  if (!pedidos) return <p className="cargando">Cargando…</p>;
+function Descargar({ token, clase, texto }: { token: string; clase: string; texto: string }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span className="derecha">
+      <button className={clase} onClick={() => {
+        setError(null);
+        api.neg.descargar("exportar.xlsx", token, "trama.xlsx").catch((e) => setError((e as Error).message));
+      }}>{texto}</button>
+      {error && <span className="texto-error" role="alert">{error}</span>}
+    </span>
+  );
+}
+
+function Lista({ token }: { token: string }) {
+  const carga = useCarga(useCallback(() => api.neg.get<ResumenPedido[]>("pedidos", token), [token]));
+  const pedidos = carga.datos;
+  if (!pedidos) return <EstadoCarga carga={carga} />;
   return (
     <section className="tarjeta">
       <div className="fila-resumen">
         <h2>Pedidos</h2>
-        <button className="enlace" onClick={() => api.neg.descargar("exportar.xlsx", token, "trama.xlsx")}>Exportar a Excel</button>
+        <Descargar token={token} clase="enlace" texto="Exportar a Excel" />
       </div>
+      <EstadoCarga carga={carga} />
       {pedidos.length === 0 ? (
-        <p className="gris">Todavía no hay pedidos. Crea el primero en “+ Nuevo pedido”.</p>
+        <p className="gris">Todavía no hay pedidos. <a href={enlaceDe("nuevo")}>Crea el primero</a>.</p>
       ) : (
-        <table className="tabla clicable">
-          <thead><tr><th>Folio</th><th>Cliente</th><th>Total</th><th>Cobrado</th><th>Estado</th></tr></thead>
-          <tbody>
-            {pedidos.map((p) => (
-              <tr key={p.id} onClick={() => abrir(p.id)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && abrir(p.id)}>
-                <td><strong>{p.folio}</strong>{p.demo && <span className="etiqueta"> demo</span>}</td>
-                <td>{p.cliente}<span className="gris"> · {p.descripcion}</span></td>
-                <td>{pesos(p.total)}</td>
-                <td>{pesos(p.cobrado)}</td>
-                <td><span className={`etiqueta ${p.liquidado ? "pagado" : "pendiente"}`}>{p.estado}</span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Tabla clase="clicable" columnas={["Folio", "Cliente", "Total", "Cobrado", "Estado"]} filas={pedidos.map((p) => ({
+          clave: p.id,
+          abrir: () => irA(p.id),
+          celdas: [
+            <><a href={enlaceDe(p.id)}><strong>{p.folio}</strong></a>{p.demo && <span className="etiqueta"> demo</span>}</>,
+            <>{p.cliente}<span className="gris"> · {p.descripcion}</span></>,
+            pesos(p.total), pesos(p.cobrado),
+            <span className={`etiqueta ${p.liquidado ? "pagado" : "pendiente"}`}>{p.estado}</span>,
+          ],
+        }))} />
       )}
     </section>
   );
@@ -441,23 +490,22 @@ function NuevoPedido({ token, config, creado }: { token: string; config: Config;
           ))}
         </div>
       </div>
-      <table className="tabla etapas-form">
-        <thead><tr><th>Etapa</th><th>%</th><th>Monto</th><th>Al pagar, el cliente ve…</th><th /></tr></thead>
-        <tbody>
-          {etapas.map((e, i) => (
-            <tr key={i}>
-              <td><input value={e.nombre} onChange={(ev) => cambiar(i, "nombre", ev.target.value)} required maxLength={80} aria-label="Nombre de la etapa" /></td>
-              <td><input className="corto" inputMode="numeric" value={e.pct} onChange={(ev) => cambiar(i, "pct", ev.target.value.replace(/\D/g, ""))} aria-label="Porcentaje" /></td>
-              <td className="mono">
-                {pesos(montos[i] || 0)}
-                {montos[i] > limite && <span className="aviso-chico" title="Se cobrará en varias partes"> · en partes</span>}
-              </td>
-              <td><input value={e.al_pagar} onChange={(ev) => cambiar(i, "al_pagar", ev.target.value)} maxLength={80} aria-label="Estado al pagar" /></td>
-              <td>{etapas.length > 1 && <button type="button" className="enlace" onClick={() => setEtapas((es) => es.filter((_, j) => j !== i))}>quitar</button>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <Tabla clase="etapas-form" columnas={["Etapa", "%", "Monto", "Al pagar, el cliente ve…", ""]} filas={etapas.map((e, i) => ({
+        clave: i,
+        celdas: [
+          <input value={e.nombre} onChange={(ev) => cambiar(i, "nombre", ev.target.value)} required maxLength={80} aria-label="Nombre de la etapa" />,
+          <input className="corto" inputMode="numeric" value={e.pct} onChange={(ev) => cambiar(i, "pct", ev.target.value.replace(/\D/g, ""))} aria-label="Porcentaje" />,
+          <span className="mono">
+            {pesos(montos[i] || 0)}
+            {montos[i] > limite && <span className="aviso-chico" title="Se cobrará en varias partes"> · en partes</span>}
+          </span>,
+          <input value={e.al_pagar} onChange={(ev) => cambiar(i, "al_pagar", ev.target.value)} maxLength={80} aria-label="Estado al pagar" />,
+          etapas.length > 1 && (
+            <button type="button" className="enlace" aria-label={`Quitar ${e.nombre || `etapa ${i + 1}`}`}
+              onClick={() => setEtapas((es) => es.filter((_, j) => j !== i))}>quitar</button>
+          ),
+        ],
+      }))} />
       <div className="fila-resumen">
         {etapas.length < 6
           ? <button type="button" className="enlace" onClick={() => setEtapas((es) => [...es, { nombre: "", pct: "0", al_pagar: "" }])}>+ Agregar etapa</button>
@@ -470,22 +518,20 @@ function NuevoPedido({ token, config, creado }: { token: string; config: Config;
   );
 }
 
-function Detalle({ token, id, volver }: { token: string; id: number; volver: () => void }) {
-  const [p, setP] = useState<Pedido | null>(null);
+// Un pedido liquidado o cancelado ya no cambia solo
+const refrescoPedido = (p: Pedido) =>
+  p.liquidado || p.cancelado ? null : p.etapas.some((e) => e.cobro?.estado === "pendiente") ? 5_000 : 15_000;
+
+function Detalle({ token, id }: { token: string; id: number }) {
+  const carga = useCarga(useCallback(() => api.neg.get<Pedido>(`pedidos/${id}`, token), [id, token]), refrescoPedido);
+  const { datos: p, poner } = carga;
   const [nota, setNota] = useState("");
   const [avanceTexto, setAvanceTexto] = useState("");
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [avisos, setAvisos] = useState<string[]>([]);
   const archivo = useRef<HTMLInputElement>(null);
 
-  const cargar = useCallback(() => api.neg.get<Pedido>(`pedidos/${id}`, token).then(setP), [id, token]);
-  useEffect(() => {
-    cargar();
-    const t = setInterval(cargar, 5000);
-    return () => clearInterval(t);
-  }, [cargar]);
-
-  if (!p) return <p className="cargando">Cargando…</p>;
+  if (!p) return <EstadoCarga carga={carga} />;
   const enlace = `${window.location.origin}/#/p/${p.token}`;
   const siguiente = p.etapas.find((e) => e.estado === "pendiente");
   const hayPorCobrar = p.etapas.some((e) => e.estado === "por_cobrar");
@@ -495,9 +541,9 @@ function Detalle({ token, id, volver }: { token: string; id: number; volver: () 
     try {
       const r = await f();
       if ("pedido" in r) {
-        setP(r.pedido);
+        poner(r.pedido);
         setAvisos(r.avisos);
-      } else setP(r);
+      } else poner(r);
     } catch (e) {
       setMensaje((e as Error).message);
     }
@@ -505,12 +551,13 @@ function Detalle({ token, id, volver }: { token: string; id: number; volver: () 
 
   return (
     <div>
-      <button className="enlace volver" onClick={volver}>
+      <a className="enlace volver" href={enlaceDe("pedidos")}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: 4 }}>
           <path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         Pedidos
-      </button>
+      </a>
+      <EstadoCarga carga={carga} />
       <section className="tarjeta">
         <div className="fila-resumen">
           <div>
@@ -525,7 +572,9 @@ function Detalle({ token, id, volver }: { token: string; id: number; volver: () 
         </div>
         <div className="enlace-cliente">
           <input readOnly value={enlace} aria-label="Enlace para el cliente" onFocus={(e) => e.target.select()} />
-          <button className="boton-secundario" onClick={() => { navigator.clipboard?.writeText(enlace); setMensaje("Enlace copiado"); }}>Copiar enlace</button>
+          <button className="boton-secundario" onClick={async () => {
+            setMensaje(await copiar(enlace) ? "Enlace copiado" : "No se pudo copiar. Selecciona el enlace y cópialo a mano.");
+          }}>Copiar enlace</button>
           <a className="boton-secundario boton-whatsapp" href={`https://wa.me/?text=${encodeURIComponent(
             `Hola ${p.cliente.split(" ")[0]}, aquí puedes ver tu pedido ${p.folio} de ${p.negocio} y pagar cada etapa con CoDi desde tu banco: ${enlace}`,
           )}`} target="_blank" rel="noreferrer">Mandar por WhatsApp</a>
@@ -540,19 +589,13 @@ function Detalle({ token, id, volver }: { token: string; id: number; volver: () 
 
       <section className="tarjeta">
         <h2>Etapas</h2>
-        <table className="tabla">
-          <thead><tr><th>#</th><th>Etapa</th><th>Monto</th><th>Pagado</th><th>Estado</th></tr></thead>
-          <tbody>
-            {p.etapas.map((e) => (
-              <tr key={e.orden}>
-                <td>{e.orden}</td><td>{e.nombre}</td><td>{pesos(e.monto)}</td><td>{pesos(e.pagado)}</td>
-                <td><span className={`etiqueta ${e.estado === "pagada" ? "pagado" : e.estado === "por_cobrar" ? "pendiente" : ""}`}>
-                  {e.estado === "pagada" ? "pagada" : e.estado === "por_cobrar" ? (e.cobro?.estado === "pendiente" ? "esperando pago" : "por cobrar") : "pendiente"}
-                </span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Tabla columnas={["#", "Etapa", "Monto", "Pagado", "Estado"]} filas={p.etapas.map((e) => ({
+          clave: e.orden,
+          celdas: [e.orden, e.nombre, pesos(e.monto), pesos(e.pagado),
+            <span className={`etiqueta ${e.estado === "pagada" ? "pagado" : e.estado === "por_cobrar" ? "pendiente" : ""}`}>
+              {e.estado === "pagada" ? "pagada" : e.estado === "por_cobrar" ? (e.cobro?.estado === "pendiente" ? "esperando pago" : "por cobrar") : "pendiente"}
+            </span>],
+        }))} />
         {siguiente && !hayPorCobrar && !p.cancelado && (
           <div className="habilitar">
             <label className="campo ancho">
@@ -591,17 +634,12 @@ function Detalle({ token, id, volver }: { token: string; id: number; volver: () 
         )}
         {p.complementos && p.complementos.length > 0 && (
           <>
-            <table className="tabla">
-              <thead><tr><th>Parcialidad</th><th>Fecha de pago</th><th>Forma</th><th>Saldo anterior</th><th>Pagado</th><th>Saldo insoluto</th></tr></thead>
-              <tbody>
-                {p.complementos.map((c) => (
-                  <tr key={c.num_parcialidad}>
-                    <td>{c.num_parcialidad} · {c.etapa}</td><td>{c.fecha_pago.replace("T", " ")}</td><td>{c.forma_pago}</td>
-                    <td>{pesos(c.saldo_anterior)}</td><td>{pesos(c.importe_pagado)}</td><td>{pesos(c.saldo_insoluto)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <Tabla columnas={["Parcialidad", "Fecha de pago", "Forma", "Saldo anterior", "Pagado", "Saldo insoluto"]}
+              filas={p.complementos.map((c) => ({
+                clave: c.num_parcialidad,
+                celdas: [`${c.num_parcialidad} · ${c.etapa}`, c.fecha_pago.replace("T", " "), c.forma_pago,
+                  pesos(c.saldo_anterior), pesos(c.importe_pagado), pesos(c.saldo_insoluto)],
+              }))} />
             <p className="letra-chica">
               Datos para emitir cada complemento de pago (REP) con tu sistema de facturación. Trama no timbra CFDI;
               confirma la forma de pago con tu contador.
@@ -646,23 +684,21 @@ interface Metricas {
 
 const duracion = (s: number | null) => s === null ? "—" : s < 120 ? `${Math.round(s)} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
 
+const cadaMedioMinuto = () => 30_000;
+
 function Metricas({ token }: { token: string }) {
-  const [m, setM] = useState<Metricas | null>(null);
-  useEffect(() => {
-    const cargar = () => api.neg.get<Metricas>("metricas", token).then(setM);
-    cargar();
-    const t = setInterval(cargar, 10000);
-    return () => clearInterval(t);
-  }, [token]);
-  if (!m) return <p className="cargando">Cargando…</p>;
+  const carga = useCarga(useCallback(() => api.neg.get<Metricas>("metricas", token), [token]), cadaMedioMinuto);
+  const m = carga.datos;
+  if (!m) return <EstadoCarga carga={carga} />;
   const maxH = Math.max(1, ...m.pagos_por_hora);
   const maxD = Math.max(1, ...m.pagos_por_dia.map((d) => d.pagos));
   return (
     <>
       <div className="fila-resumen resumen-encabezado">
         <h2>Resumen</h2>
-        <button className="boton-secundario" onClick={() => api.neg.descargar("exportar.xlsx", token, "trama.xlsx")}>Descargar Excel</button>
+        <Descargar token={token} clase="boton-secundario" texto="Descargar Excel" />
       </div>
+      <EstadoCarga carga={carga} />
       <div className="kpis">
         <div className="kpi"><span className="kpi-valor">{pesos(m.cobrado_mxn)}</span><span className="kpi-etiqueta">cobrado de {pesos(m.vendido_mxn)} vendido</span></div>
         <div className="kpi"><span className="kpi-valor">{pesos(m.por_cobrar_mxn)}</span><span className="kpi-etiqueta">por cobrar</span></div>
@@ -675,7 +711,7 @@ function Metricas({ token }: { token: string }) {
           <p>{m.cobros.pagados} pagados de {m.cobros.generados} generados · {m.cobros.expirados} vencidos ·
             conversión {m.conversion_cobro_a_pago === null ? "—" : `${Math.round(m.conversion_cobro_a_pago * 100)}%`}</p>
           <p className="gris">{m.cobros.qr} por QR · {m.cobros.push} al celular · {m.pedidos} pedidos ({m.pedidos_demo} demo) · {m.liquidados} liquidados</p>
-          {m.devoluciones_pendientes > 0 && <p className="texto-error">{m.devoluciones_pendientes} pagos por devolver (ver Pagos)</p>}
+          {m.devoluciones_pendientes > 0 && <p className="texto-error">{m.devoluciones_pendientes} pagos por devolver. <a href={enlaceDe("pagos")}>Ver Pagos</a></p>}
         </section>
         <section className="tarjeta">
           <h2>Lo que costaría con tarjeta</h2>
@@ -709,11 +745,16 @@ interface PagoSinAsignar {
 }
 
 function SinAsignar({ token }: { token: string }) {
-  const [pagos, setPagos] = useState<PagoSinAsignar[]>([]);
+  const carga = useCarga(useCallback(() => api.neg.get<PagoSinAsignar[]>("pagos-sin-asignar", token), [token]));
   const [clabe, setClabe] = useState<Record<number, string>>({});
-  const cargar = useCallback(() => api.neg.get<PagoSinAsignar[]>("pagos-sin-asignar", token).then(setPagos), [token]);
-  useEffect(() => { cargar(); }, [cargar]);
-  if (pagos.length === 0) return null;
+  const [error, setError] = useState<string | null>(null);
+  const intentar = (f: () => Promise<void>) => {
+    setError(null);
+    f().catch((e) => setError((e as Error).message));
+  };
+  if (carga.error) return <EstadoCarga carga={carga} />;
+  const pagos = carga.datos;
+  if (!pagos?.length) return null; // casi nunca hay: no vale la pena anunciar que se está cargando
   return (
     <section className="tarjeta">
       <h2>Pagos sin pedido</h2>
@@ -721,40 +762,40 @@ function SinAsignar({ token }: { token: string }) {
         Entraron a tu cuenta con tu llave de pey, pero no corresponden a ningún cobro de Trama. Pueden ser de otro
         sistema que use la misma llave. Revísalos y márcalos cuando sepas de qué son.
       </p>
-      <table className="tabla">
-        <thead><tr><th>Fecha</th><th>Concepto</th><th>Monto</th><th>Rastreo</th><th>CLABE</th><th /></tr></thead>
-        <tbody>
-          {pagos.map((p) => (
-            <tr key={p.id}>
-              <td>{p.pagado.replace("T", " ").slice(0, 16)}</td>
-              <td>{p.concepto || "—"}</td>
-              <td>{p.moneda === "MXN" ? pesos(p.monto) : `${p.monto} ${p.moneda}`}</td>
-              <td className="mono">{p.clave_rastreo ?? "—"}</td>
-              <td className="mono">{clabe[p.id] ?? p.clabe ?? "—"}</td>
-              <td>
-                {p.clabe_disponible && !clabe[p.id] && (
-                  <button className="enlace" onClick={async () => { const r = await api.neg.post<{ clabe: string }>(`pagos-sin-asignar/${p.id}/clabe`, token); setClabe((c) => ({ ...c, [p.id]: r.clabe })); }}>ver CLABE</button>
-                )}
-                <button className="enlace" onClick={async () => {
-                  if (!window.confirm(`¿Ya sabes de qué es este pago de ${p.monto} ${p.moneda}? Se quita de la lista y se borra su CLABE.`)) return;
-                  await api.neg.post(`pagos-sin-asignar/${p.id}/resuelto`, token);
-                  cargar();
-                }}>marcar revisado</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {error && <p className="texto-error" role="alert">{error}</p>}
+      <Tabla columnas={["Fecha", "Concepto", "Monto", "Rastreo", "CLABE", ""]} filas={pagos.map((p) => ({
+        clave: p.id,
+        celdas: [
+          p.pagado.replace("T", " ").slice(0, 16), p.concepto || "—",
+          p.moneda === "MXN" ? pesos(p.monto) : `${p.monto} ${p.moneda}`,
+          <span className="mono">{p.clave_rastreo ?? "—"}</span>,
+          <span className="mono">{clabe[p.id] ?? p.clabe ?? "—"}</span>,
+          <>
+            {p.clabe_disponible && !clabe[p.id] && (
+              <button className="enlace" onClick={() => intentar(async () => {
+                const r = await api.neg.post<{ clabe: string }>(`pagos-sin-asignar/${p.id}/clabe`, token);
+                setClabe((c) => ({ ...c, [p.id]: r.clabe }));
+              })}>ver CLABE</button>
+            )}{" "}
+            <button className="enlace" onClick={() => {
+              if (!window.confirm(`¿Ya sabes de qué es este pago de ${p.monto} ${p.moneda}? Se quita de la lista y se borra su CLABE.`)) return;
+              intentar(async () => {
+                await api.neg.post(`pagos-sin-asignar/${p.id}/resuelto`, token);
+                await carga.recargar();
+              });
+            }}>marcar revisado</button>
+          </>,
+        ],
+      }))} />
     </section>
   );
 }
 
 function Pagos({ token }: { token: string }) {
-  const [pagos, setPagos] = useState<PagoAdmin[]>([]);
+  const carga = useCarga(useCallback(() => api.neg.get<PagoAdmin[]>("pagos", token), [token]));
+  const { datos: pagos, recargar: cargar } = carga;
   const [devolviendo, setDevolviendo] = useState<PagoAdmin | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
-  const cargar = useCallback(() => api.neg.get<PagoAdmin[]>("pagos", token).then(setPagos), [token]);
-  useEffect(() => { cargar(); }, [cargar]);
   const deshacer = async (id: number, monto: string) => {
     if (!window.confirm(`¿Anular el registro de la devolución de ${pesos(monto)}? Hazlo solo si no devolviste ese dinero.`)) return;
     try {
@@ -773,31 +814,32 @@ function Pagos({ token }: { token: string }) {
         La CLABE se guarda cifrada y se borra un día después de completar la devolución o a los 30 días del pago.
       </p>
       {mensaje && <p className="texto-aviso" role="status">{mensaje}</p>}
-      <table className="tabla">
-        <thead><tr><th>Fecha</th><th>Pedido</th><th>Monto</th><th>Devolución</th><th>Rastreo</th><th>CLABE</th><th /></tr></thead>
-        <tbody>
-          {pagos.map((p) => (
-            <tr key={p.id}>
-              <td>{p.pagado.replace("T", " ").slice(0, 16)}</td>
-              <td>{p.folio} · {p.etapa}</td>
-              <td>{pesos(p.monto)}</td>
-              <td>
-                {Number(p.por_devolver) > 0 && <div className="texto-error" title={p.motivo ?? ""}>Falta devolver {pesos(p.por_devolver)}</div>}
-                {p.devoluciones.map((d) => (
-                  <div key={d.id}>
-                    Devuelto {pesos(d.monto)}{d.clave_rastreo && <> · <span className="mono">{d.clave_rastreo}</span></>}
-                    {d.se_puede_deshacer && <>{" "}<button className="enlace" onClick={() => deshacer(d.id, d.monto)}>deshacer</button></>}
-                  </div>
-                ))}
-                {Number(p.por_devolver) === 0 && p.devoluciones.length === 0 && "—"}
-              </td>
-              <td className="mono">{p.clave_rastreo ?? "—"}</td>
-              <td className="mono">{p.clabe ?? "—"}</td>
-              <td>{Number(p.devolvible) > 0 && <button className="enlace" onClick={() => { setMensaje(null); setDevolviendo(p); }}>devolver…</button>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <EstadoCarga carga={carga} />
+      {pagos?.length === 0 && <p className="gris">Todavía no hay pagos. Aparecen aquí en cuanto un cliente paga una etapa.</p>}
+      {pagos && pagos.length > 0 && (
+        <Tabla columnas={["Fecha", "Pedido", "Monto", "Devolución", "Rastreo", "CLABE", ""]} filas={pagos.map((p) => ({
+          clave: p.id,
+          celdas: [
+            p.pagado.replace("T", " ").slice(0, 16), `${p.folio} · ${p.etapa}`, pesos(p.monto),
+            <>
+              {Number(p.por_devolver) > 0 && <div className="texto-error" title={p.motivo ?? ""}>Falta devolver {pesos(p.por_devolver)}</div>}
+              {p.devoluciones.map((d) => (
+                <div key={d.id}>
+                  Devuelto {pesos(d.monto)}{d.clave_rastreo && <> · <span className="mono">{d.clave_rastreo}</span></>}
+                  {d.se_puede_deshacer && <>{" "}<button className="enlace" onClick={() => deshacer(d.id, d.monto)}>deshacer</button></>}
+                </div>
+              ))}
+              {Number(p.por_devolver) === 0 && p.devoluciones.length === 0 && "—"}
+            </>,
+            <span className="mono">{p.clave_rastreo ?? "—"}</span>,
+            <span className="mono">{p.clabe ?? "—"}</span>,
+            Number(p.devolvible) > 0 && (
+              <button className="enlace" aria-label={`Devolver el pago de ${pesos(p.monto)} de ${p.folio}`}
+                onClick={() => { setMensaje(null); setDevolviendo(p); }}>devolver…</button>
+            ),
+          ],
+        }))} />
+      )}
       {devolviendo && (
         <Devolver key={devolviendo.id} token={token} pago={devolviendo} cerrar={(registrada) => {
           setDevolviendo(null);

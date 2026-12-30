@@ -40,6 +40,7 @@ PLAZO_CREAR_SEG = 60  # más que el tiempo máximo que espera el cliente de pey
 ESPERA_VISITA_SEG = 5
 MAX_COBROS_HORA = 10  # por etapa, sin contar los pagados
 MAX_PUSH_DIA = 10  # por celular
+MAX_COMPROBAR = 10  # veces por hora que se puede pulsar «Ya pagué» en un cobro
 
 
 def pesos(v: Decimal) -> str:
@@ -468,13 +469,15 @@ async def procesar_evento(db: Session, pey: ClientePey, cifrador: Cifrador, webh
     return "para devolver" if pago and pago.extra else "pagado"
 
 
-async def revisar_cobro(db: Session, pey: ClientePey, cifrador: Cifrador, cobro: Cobro) -> None:
-    """Si el cobro venció sin webhook, pregunta a pey antes de marcarlo expirado.
+async def revisar_cobro(db: Session, pey: ClientePey, cifrador: Cifrador, cobro: Cobro,
+                        forzar: bool = False) -> bool:
+    """Si el cobro venció sin webhook, pregunta a pey antes de marcarlo expirado. Con `forzar` pregunta aunque no venza.
 
     Es un respaldo de la conciliación periódica para quien está viendo el pedido, así que no espera mucho.
+    Regresa False si pey no contestó.
     """
-    if cobro.estado != "pendiente" or cobro.expira > ahora():
-        return
+    if cobro.estado != "pendiente" or (cobro.expira > ahora() and not forzar):
+        return True
     db.commit()  # suelta la conexión mientras pey responde
     try:
         async with asyncio.timeout(ESPERA_VISITA_SEG):
@@ -482,13 +485,14 @@ async def revisar_cobro(db: Session, pey: ClientePey, cifrador: Cifrador, cobro:
                    else [await pey.transaccion(cobro.pey_id)])
     except (PeyError, TimeoutError) as exc:
         log.warning("No pude confirmar el cobro %s con pey: %s", cobro.id, exc)
-        return
+        return False
     for t in (t for t in txs if t.get("status") == "PAID" and id_valido(t)):
         _registrar_pago(db, cifrador, cobro, t)
     bloquear_pedido(db, cobro.etapa.pedido_id)
-    if cobro.estado == "pendiente":
+    if cobro.estado == "pendiente" and cobro.expira <= ahora():
         cobro.estado = "expirado"
     db.commit()
+    return True
 
 
 def comision_tarjeta(cfg: Settings, monto: Decimal) -> Decimal:

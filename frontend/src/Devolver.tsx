@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, pesos, type PagoAdmin } from "./api";
+import { api, ApiError, pesos, type PagoAdmin } from "./api";
 
 /** Anota una devolución que el negocio ya hizo desde su banco. Trama no mueve el dinero. */
 export default function Devolver({ token, pago, cerrar }: {
@@ -19,6 +19,8 @@ export default function Devolver({ token, pago, cerrar }: {
     try {
       await f();
     } catch (e) {
+      // El diálogo taparía el formulario para volver a entrar
+      if (e instanceof ApiError && e.status === 401) return cerrar(false);
       setError((e as Error).message);
     }
   };

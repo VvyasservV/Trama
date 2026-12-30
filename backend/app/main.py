@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import hashlib
 import json
 import logging
 import os
@@ -34,11 +35,11 @@ from .db import (
     crear_motor, sesiones_async,
 )
 from .devoluciones import clabe_ya_no_hace_falta, deshacer_devolucion, registrar_devolucion, se_puede_deshacer
-from .errores import LimiteError, NoAplica, TramaError
+from .errores import LimiteError, NoAplica, NoDisponible, TramaError
 from .excel import exportar
 from .limites import HORA, MINUTO, clave_limite, contar
 from .pagos import (
-    EtapaIn, agregar_nota, bloquear_pedido, comision_tarjeta, crear_cobro, crear_pedido,
+    MAX_COMPROBAR, EtapaIn, agregar_nota, bloquear_pedido, comision_tarjeta, crear_cobro, crear_pedido,
     crear_pedido_demo, estado_pedido, habilitar_etapa, procesar_evento, revisar_cobro,
 )
 from .pey import ClientePey, PeyError, PeyHttp, PeySimulado
@@ -184,9 +185,19 @@ def _cobro_json(c: Cobro) -> dict:
     }
 
 
+def _version(p: Pedido) -> str:
+    """Cambia cuando cambia algo de lo que se ve en la página del cliente."""
+    partes = [p.cancelado, len(p.avances)]
+    for e in p.etapas:
+        c = e.cobros[-1] if e.cobros else None
+        partes.append((e.estado, f"{e.pagado:.2f}", c and c.id, c and c.estado))
+    return hashlib.sha256(repr(partes).encode()).hexdigest()[:16]
+
+
 def _pedido_json(p: Pedido, cfg: Settings, publico: bool) -> dict:
     cobrado = sum((e.pagado for e in p.etapas), CERO)
     datos = {
+        "version": _version(p),
         "id": None if publico else p.id,
         "folio": p.folio,
         "token": p.token,
@@ -391,6 +402,30 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         with estado.SesionAsync() as db:
             p = por_token(db, token)
             await refrescar(db, p)
+            return _pedido_json(p, cfg, publico=True)
+
+    @app.get("/api/p/{token}/estado")
+    async def version_del_pedido(token: str):
+        """Respuesta corta para preguntar seguido: el pedido completo solo se pide si la versión cambió."""
+        with estado.SesionAsync() as db:
+            p = por_token(db, token)
+            await refrescar(db, p)
+            return {"version": _version(p)}
+
+    @app.post("/api/p/{token}/etapas/{orden}/comprobar")
+    async def comprobar_pago(token: str, orden: int):
+        """«Ya pagué»: pregunta a pey sin esperar el webhook."""
+        with estado.SesionAsync() as db:
+            p = por_token(db, token)
+            e = etapa_de(p, orden)
+            cobro = next((c for c in e.cobros if c.estado == "pendiente"), None)
+            if cobro:
+                contar(db, clave_limite(cfg, "comprobar", str(cobro.id)), MAX_COMPROBAR, HORA,
+                       "Ya consultamos varias veces. Si pagaste, tu pago se registra solo en unos minutos.")
+                db.commit()
+                if not await revisar_cobro(db, estado.pey_de(p.negocio), estado.cifrador, cobro, forzar=True):
+                    raise NoDisponible("No pudimos consultar tu pago. Si ya pagaste, se registra solo en unos minutos.")
+                db.refresh(p)
             return _pedido_json(p, cfg, publico=True)
 
     @app.post("/api/p/{token}/etapas/{orden}/cobro")
