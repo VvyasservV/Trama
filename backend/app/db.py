@@ -173,16 +173,29 @@ class EventoWebhook(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
-def crear_motor(url: str):
+def _conectar(url: str):
     kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {"pool_pre_ping": True}
     if url.startswith("postgres://"):  # Render/Heroku usan el prefijo viejo
         url = url.replace("postgres://", "postgresql+psycopg://", 1)
     elif url.startswith("postgresql://"):
         url = url.replace("postgresql://", "postgresql+psycopg://", 1)
-    motor = create_engine(url, **kwargs)
+    return create_engine(url, **kwargs)
+
+
+def crear_motor(url: str):
+    motor = _conectar(url)
     Base.metadata.create_all(motor)
     _migrar(motor)
     return motor, sessionmaker(bind=motor, expire_on_commit=False)
+
+
+def sesiones_async(url: str):
+    """Sesiones con su propio pool para las rutas async.
+
+    Esas rutas piden la conexión en el bucle de eventos: si tuvieran que esperar una, el servidor se
+    congelaría. No la esperan porque la sueltan antes de cada await, así que solo usan una a la vez.
+    """
+    return sessionmaker(bind=_conectar(url), expire_on_commit=False)
 
 
 def _migrar(motor) -> None:

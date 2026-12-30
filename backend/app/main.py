@@ -23,11 +23,11 @@ from .cfdi.muestras import cfdi_xml
 from .cfdi.parser import CfdiError, parse_cfdi
 from .config import Settings, get_settings
 from .cuentas import Cuenta, emitir_sesion, entrar, leer_sesion, registrar
-from .db import CERO, Cobro, Etapa, Factura, Negocio, Pago, Pedido, ahora, crear_motor
+from .db import CERO, Cobro, Etapa, Factura, Negocio, Pago, Pedido, ahora, crear_motor, sesiones_async
 from .excel import exportar
 from .pagos import (
-    EtapaIn, TramaError, agregar_nota, comision_tarjeta, crear_cobro, crear_pedido, crear_pedido_demo,
-    estado_pedido, habilitar_etapa, procesar_evento, revisar_cobro,
+    EtapaIn, TramaError, agregar_nota, bloquear_pedido, comision_tarjeta, crear_cobro, crear_pedido,
+    crear_pedido_demo, estado_pedido, habilitar_etapa, procesar_evento, revisar_cobro,
 )
 from .pey import ClientePey, PeyError, PeyHttp, PeySimulado
 from .rep import complementos, revisar_factura
@@ -42,6 +42,7 @@ class Estado:
     def __init__(self, cfg: Settings):
         self.cfg = cfg
         self.motor, self.Sesion = crear_motor(cfg.database_url)
+        self.SesionAsync = sesiones_async(cfg.database_url)
         self.cifrador = Cifrador(cfg.fernet_key)
         if cfg.es_mock:
             self.pey = PeySimulado()
@@ -189,7 +190,7 @@ def _resumen_pedido(p: Pedido) -> dict:
 
 def limpiar(estado: Estado) -> None:
     limite = ahora() - timedelta(days=estado.cfg.clabe_ttl_dias)
-    with estado.Sesion() as db:
+    with estado.SesionAsync() as db:
         for pago in db.scalars(select(Pago).where(Pago.clabe_cifrada.is_not(None), Pago.pagado < limite)):
             pago.clabe_cifrada = None
         db.commit()
@@ -225,6 +226,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         return JSONResponse({"detail": str(exc)}, status_code=400)
 
     def db_dep():
+        """Solo para rutas def: se cierra después de responder. Las async abren SesionAsync en su cuerpo."""
         with estado.Sesion() as db:
             yield db
 
@@ -302,17 +304,19 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
                 "limite_cobro": str(cfg.limite_cobro_mxn), "expiracion_seg": max(cfg.cobro_expiracion_seg, 360)}
 
     @app.get("/api/p/{token}")
-    async def ver_pedido(token: str, db=Depends(db_dep)):
-        p = por_token(db, token)
-        await refrescar(db, p)
-        return _pedido_json(p, cfg, publico=True)
+    async def ver_pedido(token: str):
+        with estado.SesionAsync() as db:
+            p = por_token(db, token)
+            await refrescar(db, p)
+            return _pedido_json(p, cfg, publico=True)
 
     @app.post("/api/p/{token}/etapas/{orden}/cobro")
-    async def pagar_etapa(token: str, orden: int, datos: CobroEntrada, db=Depends(db_dep)):
-        p = por_token(db, token)
-        await crear_cobro(db, estado.pey_de(p.negocio), cfg, etapa_de(p, orden), datos.metodo, datos.telefono)
-        db.refresh(p)
-        return _pedido_json(p, cfg, publico=True)
+    async def pagar_etapa(token: str, orden: int, datos: CobroEntrada):
+        with estado.SesionAsync() as db:
+            p = por_token(db, token)
+            await crear_cobro(db, estado.pey_de(p.negocio), cfg, etapa_de(p, orden), datos.metodo, datos.telefono)
+            db.refresh(p)
+            return _pedido_json(p, cfg, publico=True)
 
     @app.post("/api/demo")
     def demo(datos: CodigoEntrada, db=Depends(db_dep)):
@@ -339,7 +343,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         return _pedido_json(p, cfg, publico=True)
 
     @app.post("/api/webhooks/pey")
-    async def webhook_pey(request: Request, db=Depends(db_dep)):
+    async def webhook_pey(request: Request):
         cuerpo = await request.body()  # bytes crudos: la firma se calcula sobre esto
         headers = {k.lower(): v for k, v in request.headers.items()}
         try:
@@ -348,8 +352,9 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             log.warning("Webhook con firma inválida")
             raise HTTPException(401, "firma inválida")
         try:
-            resultado = await procesar_evento(db, estado.pey, estado.cifrador, headers["webhook-id"], evento,
-                                              negocio_id=None, revisar_negocio=True)
+            with estado.SesionAsync() as db:
+                resultado = await procesar_evento(db, estado.pey, estado.cifrador, headers["webhook-id"], evento,
+                                                  negocio_id=None, revisar_negocio=True)
         except PeyError as exc:
             log.warning("No se pudo confirmar el webhook %s: %s", headers.get("webhook-id"), exc)
             return JSONResponse({"ok": False}, status_code=503)  # pey reintenta
@@ -357,9 +362,10 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         return {"ok": True, "resultado": resultado}
 
     @app.post("/api/webhooks/pey/{negocio_id}")
-    async def webhook_pey_negocio(negocio_id: int, request: Request, db=Depends(db_dep)):
+    async def webhook_pey_negocio(negocio_id: int, request: Request):
         """Webhook de un negocio registrado: se verifica con el secreto de ese negocio."""
-        negocio = db.get(Negocio, negocio_id)
+        with estado.SesionAsync() as db:
+            negocio = db.get(Negocio, negocio_id)
         verificador = estado.webhook_de(negocio) if negocio else None
         if verificador is None:
             raise HTTPException(404, "webhook no configurado")
@@ -371,8 +377,9 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             log.warning("Webhook con firma inválida (negocio %s)", negocio_id)
             raise HTTPException(401, "firma inválida")
         try:
-            resultado = await procesar_evento(db, estado.pey_de(negocio), estado.cifrador, headers["webhook-id"], evento,
-                                              negocio_id=negocio.id, revisar_negocio=True)
+            with estado.SesionAsync() as db:
+                resultado = await procesar_evento(db, estado.pey_de(negocio), estado.cifrador, headers["webhook-id"],
+                                                  evento, negocio_id=negocio.id, revisar_negocio=True)
         except PeyError as exc:
             log.warning("No se pudo confirmar el webhook %s: %s", headers.get("webhook-id"), exc)
             return JSONResponse({"ok": False}, status_code=503)
@@ -394,19 +401,20 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
 
     if cfg.es_mock:
         @app.post("/api/simulador/pagar/{cobro_id}")
-        async def simular_pago(cobro_id: int, db=Depends(db_dep)):
+        async def simular_pago(cobro_id: int):
             """Solo en modo simulado: imita el webhook firmado que mandaría pey."""
-            cobro = db.get(Cobro, cobro_id)
-            if not cobro:
-                raise HTTPException(404, "cobro no existe")
-            evento = estado.pey.simular_pago(cobro.pey_id)
-            cuerpo = json.dumps(evento)
-            msg_id = f"msg_{secrets.token_hex(8)}"
-            momento = datetime.now(timezone.utc)
-            headers = {"webhook-id": msg_id, "webhook-timestamp": str(int(momento.timestamp())),
-                       "webhook-signature": estado.webhook.sign(msg_id, momento, cuerpo)}
-            verificado = estado.webhook.verify(cuerpo, headers)
-            return {"ok": True, "resultado": await procesar_evento(db, estado.pey, estado.cifrador, msg_id, verificado)}
+            with estado.SesionAsync() as db:
+                cobro = db.get(Cobro, cobro_id)
+                if not cobro:
+                    raise HTTPException(404, "cobro no existe")
+                evento = estado.pey.simular_pago(cobro.pey_id)
+                cuerpo = json.dumps(evento)
+                msg_id = f"msg_{secrets.token_hex(8)}"
+                momento = datetime.now(timezone.utc)
+                headers = {"webhook-id": msg_id, "webhook-timestamp": str(int(momento.timestamp())),
+                           "webhook-signature": estado.webhook.sign(msg_id, momento, cuerpo)}
+                verificado = estado.webhook.verify(cuerpo, headers)
+                return {"ok": True, "resultado": await procesar_evento(db, estado.pey, estado.cifrador, msg_id, verificado)}
 
     # ----- negocio
     @app.get("/api/negocio/cuenta")
@@ -447,10 +455,11 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         return _pedido_json(p, cfg, publico=False)
 
     @app.get("/api/negocio/pedidos/{pedido_id}")
-    async def detalle(pedido_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
-        p = por_id(db, pedido_id, cuenta)
-        await refrescar(db, p)
-        return _pedido_json(p, cfg, publico=False)
+    async def detalle(pedido_id: int, cuenta: Cuenta = Depends(negocio_dep)):
+        with estado.SesionAsync() as db:
+            p = por_id(db, pedido_id, cuenta)
+            await refrescar(db, p)
+            return _pedido_json(p, cfg, publico=False)
 
     @app.post("/api/negocio/pedidos/{pedido_id}/etapas/{orden}/habilitar")
     def habilitar(pedido_id: int, orden: int, datos: TextoEntrada, cuenta: Cuenta = Depends(negocio_dep),
@@ -470,16 +479,17 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     @app.post("/api/negocio/pedidos/{pedido_id}/cancelar")
     def cancelar(pedido_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
         p = por_id(db, pedido_id, cuenta)
+        bloquear_pedido(db, p.id)  # un pago puede estarse guardando en este momento
         if any(e.pagado > 0 for e in p.etapas):
+            db.rollback()  # suelta el candado ya; la sesión se cierra hasta después de responder
             raise TramaError("El pedido ya tiene pagos; para cancelarlo primero devuelve el dinero")
         p.cancelado = True
         db.commit()
         return _pedido_json(p, cfg, publico=False)
 
     @app.post("/api/negocio/pedidos/{pedido_id}/factura")
-    async def subir_factura(pedido_id: int, archivo: UploadFile = File(...), cuenta: Cuenta = Depends(negocio_dep),
-                            db=Depends(db_dep)):
-        p = por_id(db, pedido_id, cuenta)
+    async def subir_factura(pedido_id: int, archivo: UploadFile = File(...),
+                            cuenta: Cuenta = Depends(negocio_dep)):
         datos = await archivo.read(cfg.max_xml_kb * 1024 + 1)
         if len(datos) > cfg.max_xml_kb * 1024:
             raise TramaError("El XML pesa demasiado")
@@ -487,8 +497,10 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             c = parse_cfdi(datos, archivo.filename or "factura.xml")
         except CfdiError as exc:
             raise TramaError(str(exc)) from exc
-        avisos = guardar_factura(db, p, c)
-        return {"avisos": avisos, "pedido": _pedido_json(p, cfg, publico=False)}
+        with estado.SesionAsync() as db:
+            p = por_id(db, pedido_id, cuenta)
+            avisos = guardar_factura(db, p, c)
+            return {"avisos": avisos, "pedido": _pedido_json(p, cfg, publico=False)}
 
     @app.get("/api/negocio/exportar.xlsx")
     def exportar_excel(cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
