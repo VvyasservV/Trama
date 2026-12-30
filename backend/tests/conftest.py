@@ -9,9 +9,11 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
 from app.config import Settings
+from app.cuentas import abrir_sesion
 from app.main import create_app
 
 SECRETO = "whsec_" + base64.b64encode(os.urandom(24)).decode()
+SESION = "sesion-de-prueba"
 
 
 @pytest.fixture
@@ -44,6 +46,7 @@ def cfg(tmp_path, url_db):
         pey_webhook_secret=SECRETO,
         database_url=url_db,
         fernet_key=Fernet.generate_key().decode(),
+        permitir_simulador=True,  # las pruebas también corren en Postgres
         negocio_token="clave-del-taller",
         codigo_jurado="JURADO2026",
         frontend_dist=tmp_path / "no-hay-frontend",
@@ -52,7 +55,10 @@ def cfg(tmp_path, url_db):
 
 @pytest.fixture
 def app(cfg):
-    return create_app(cfg)
+    app = create_app(cfg)
+    with app.state.estado.Sesion() as db:
+        abrir_sesion(db, cfg, None, SESION)  # el negocio principal ya entró
+    return app
 
 
 @pytest.fixture

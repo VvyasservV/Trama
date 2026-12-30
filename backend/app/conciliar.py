@@ -36,7 +36,7 @@ async def conciliar(estado: Estado, ventana: timedelta = VENTANA) -> Counter:
         if negocio and not negocio.pey_api_key_cifrada and not estado.cfg.es_mock:
             continue  # todavía no puede cobrar
         try:
-            await _conciliar_negocio(estado, negocio, resumen, ventana)
+            await conciliar_negocio(estado, negocio, resumen, ventana)
         except Exception as exc:  # el problema de un negocio no debe frenar a los demás
             log.warning("No se pudo conciliar el negocio %s: %s", negocio.id if negocio else "principal", exc,
                         exc_info=not isinstance(exc, PeyError))
@@ -58,7 +58,7 @@ def _separar(txs: list) -> tuple[list[dict], int]:
     return pagadas, ilegibles
 
 
-async def _conciliar_negocio(estado: Estado, negocio: Negocio | None, resumen: Counter,
+async def conciliar_negocio(estado: Estado, negocio: Negocio | None, resumen: Counter,
                              ventana: timedelta = VENTANA) -> None:
     pagadas, ilegibles = _separar(await estado.pey_de(negocio).transacciones_desde(ahora() - ventana))
     if ilegibles:  # puede ser dinero sin registrar. El contenido no va al registro: trae datos bancarios

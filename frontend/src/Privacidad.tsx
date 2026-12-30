@@ -28,7 +28,8 @@ export default function Privacidad() {
           <strong>Datos del pago:</strong> monto, fecha, clave de rastreo y la CLABE desde la que pagaste, que envía pey
           al confirmar el cobro. La CLABE solo sirve para devolverte dinero si hace falta.
         </li>
-        <li><strong>Celular:</strong> si eliges “cobro a mi celular”, se usa solo para mandar esa solicitud CoDi a través de pey. Guardamos solo los últimos 4 dígitos, para que confirmes a qué número se mandó.</li>
+        <li><strong>Celular:</strong> si eliges “cobro a mi celular”, se usa solo para mandar esa solicitud CoDi a través de pey. Guardamos solo los últimos 4 dígitos, para que confirmes a qué número se mandó, y durante un día un código que no revela el número, para limitar cuántas solicitudes recibe.</li>
+        <li><strong>Tu conexión:</strong> para frenar abusos contamos los intentos por dirección IP con un código que no revela la dirección y se borra en unas horas.</li>
         <li><strong>Factura:</strong> si el negocio sube el XML del pedido, guardamos UUID, RFC, total y método de pago para calcular los complementos de pago.</li>
       </ul>
 
@@ -77,7 +78,7 @@ export default function Privacidad() {
       <ul>
         <li>Usas tu propia cuenta de pey y aceptas sus condiciones; Trama no es parte de esa relación ni de lo que vendes.</li>
         <li>Eres responsable de lo que vendes, de dar a tus clientes tu propio aviso de privacidad y de devolver pagos que no correspondan.</li>
-        <li>Cuida tu contraseña. Si crees que alguien entró a tu cuenta, cambia tu API key en pey y avísanos.</li>
+        <li>Cuida tu contraseña. Si crees que alguien entró a tu cuenta, cambia tu contraseña y tu API key de pey en la pestaña Cuenta del panel.</li>
         <li>Trama es un proyecto de hackatón: se ofrece tal cual, sin garantía de disponibilidad, y una cuenta se puede suspender si se usa para fraude o actividades ilícitas.</li>
       </ul>
       <p><a href="#/">← Volver</a></p>

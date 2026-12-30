@@ -21,6 +21,9 @@ services:
         sync: false
       - key: FERNET_KEY
         sync: false
+      # Render recibe las visitas por Cloudflare, que siempre escribe esta cabecera
+      - key: CABECERA_IP
+        value: CF-Connecting-IP
       - key: NEGOCIO_NOMBRE
         value: Taller Roble y Nogal
       - key: NEGOCIO_TOKEN

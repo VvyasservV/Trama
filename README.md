@@ -147,6 +147,23 @@ scripts/respaldo.sh probar respaldos/trama-FECHA.dump.gpg
 Para cambiar de proveedor, crea el respaldo, apunta `DATABASE_URL` a la base nueva y usa `restaurar`. Conserva la
 misma `FERNET_KEY`: con ella están cifradas las CLABE y las llaves de pey.
 
+## Accesos y límites
+
+- **Sesiones:** duran 12 horas y se cierran en el servidor al salir. Cambiar la contraseña cierra las demás; cambiar
+  `NEGOCIO_TOKEN` cierra todas.
+- **Llave de pey y contraseña:** cada negocio las cambia en la pestaña Cuenta.
+- **Límites:** 10 intentos de contraseña cada 15 minutos por correo, 10 cobros sin pagar por hora en cada etapa y
+  10 solicitudes por día a un mismo celular. También hay límites por IP para entrar, registrarse y usar la demo.
+- **Bitácora:** la pestaña Cuenta muestra cuándo se consultó una CLABE, se devolvió un pago, se
+  canceló un pedido o se cambió una llave.
+
+Para cambiar `FERNET_KEY` sin perder lo cifrado:
+
+1. Haz un respaldo. Pon la llave nueva en `FERNET_KEY` y la anterior en `FERNET_KEYS_ANTERIORES`, y despliega.
+2. Con esas mismas variables y la `DATABASE_URL` de producción, ejecuta `python -m app.rotar` desde `backend/`. Debe
+   terminar con «0 sin leer».
+3. Quita `FERNET_KEYS_ANTERIORES` y despliega. Guarda la llave anterior mientras conserves respaldos hechos con ella.
+
 ## Producción (dinero real)
 
 1. En https://portal.pey.mx crea tu perfil y una cuenta de pago `codi` (Finanzas). Tu CLABE tarda

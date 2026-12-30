@@ -10,9 +10,9 @@ from app.cfdi.muestras import cfdi_xml
 from app.cfdi.parser import parse_cfdi
 from app.db import Cobro
 
-from .conftest import SECRETO
+from .conftest import SECRETO, SESION
 
-NEG = {"Authorization": "Bearer clave-del-taller"}
+NEG = {"Authorization": f"Bearer {SESION}"}
 MESA = {
     "cliente": "Andrea López",
     "descripcion": "Mesa de nogal 1.80 m",

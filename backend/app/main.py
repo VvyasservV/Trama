@@ -13,27 +13,34 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
+import anyio.from_thread
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from standardwebhooks.webhooks import Webhook, WebhookVerificationError
 
 from .cfdi.muestras import cfdi_xml
 from .cfdi.parser import CfdiError, parse_cfdi
-from .conciliar import conciliar
+from .conciliar import conciliar, conciliar_negocio
 from .config import Settings, get_settings
-from .cuentas import Cuenta, emitir_sesion, entrar, leer_sesion, registrar
-from .db import (
-    CERO, Cobro, Etapa, Factura, Negocio, Pago, PagoSinAsignar, Pedido, ahora, crear_motor, sesiones_async,
+from .cuentas import (
+    Cuenta, abrir_sesion, anotar, cambiar_clave, cerrar_sesion, confirmar_clave, entrar, leer_sesion, registrar,
 )
+from .db import (
+    CERO, Auditoria, Cobro, Etapa, Factura, Limite, Negocio, Pago, PagoSinAsignar, Pedido, Sesion, ahora, crear_motor,
+    sesiones_async,
+)
+from .errores import LimiteError, NoAplica, TramaError
 from .excel import exportar
+from .limites import HORA, MINUTO, clave_limite, contar
 from .pagos import (
-    EtapaIn, TramaError, agregar_nota, bloquear_pedido, comision_tarjeta, crear_cobro, crear_pedido,
+    EtapaIn, agregar_nota, bloquear_pedido, comision_tarjeta, crear_cobro, crear_pedido,
     crear_pedido_demo, estado_pedido, habilitar_etapa, procesar_evento, revisar_cobro,
 )
 from .pey import ClientePey, PeyError, PeyHttp, PeySimulado
 from .rep import complementos, revisar_factura
+from .seguridad import Cabeceras, TopeDeCuerpo, cuidar_registros
 from .storage import Cifrador
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -46,7 +53,7 @@ class Estado:
         self.cfg = cfg
         self.motor, self.Sesion = crear_motor(cfg.database_url)
         self.SesionAsync = sesiones_async(cfg.database_url)
-        self.cifrador = Cifrador(cfg.fernet_key)
+        self.cifrador = Cifrador(cfg.fernet_key, cfg.fernet_keys_anteriores)
         if cfg.es_mock:
             self.pey = PeySimulado()
             secreto = cfg.pey_webhook_secret or "whsec_" + base64.b64encode(os.urandom(24)).decode()
@@ -59,18 +66,21 @@ class Estado:
                 if not valor:
                     raise RuntimeError(f"Falta {nombre} para el modo live")
         self.webhook = Webhook(secreto)
-        self._pey_negocios: dict[int, ClientePey] = {}
+        self._pey_negocios: dict[int, tuple[str, ClientePey]] = {}
 
     def pey_de(self, negocio: Negocio | None) -> ClientePey:
         """Cliente de pey del negocio dueño del pedido (cada negocio cobra con su propia llave)."""
         if negocio is None or self.cfg.es_mock:
             return self.pey
-        if negocio.id not in self._pey_negocios:
-            if not negocio.pey_api_key_cifrada:
-                raise TramaError("Este negocio todavía no configura su llave de pey")
-            llave = self.cifrador.descifrar_texto(negocio.pey_api_key_cifrada)
-            self._pey_negocios[negocio.id] = PeyHttp(llave, self.cfg.pey_base_url, "")
-        return self._pey_negocios[negocio.id]
+        cifrada = negocio.pey_api_key_cifrada
+        if not cifrada:
+            raise TramaError("Este negocio todavía no configura su llave de pey")
+        guardada, cliente = self._pey_negocios.get(negocio.id, (None, None))
+        if guardada != cifrada:  # primera vez, o la llave cambió (aquí o en otro proceso)
+            # El cliente anterior no se cierra: puede tener un cobro a medias
+            cliente = PeyHttp(self.cifrador.descifrar_texto(cifrada), self.cfg.pey_base_url, "")
+            self._pey_negocios[negocio.id] = (cifrada, cliente)
+        return cliente
 
     def webhook_de(self, negocio: Negocio) -> Webhook | None:
         if not negocio.webhook_secreto_cifrado:
@@ -123,6 +133,16 @@ class EntrarEntrada(BaseModel):
 
 class SecretoEntrada(BaseModel):
     secreto: str = Field(max_length=500)
+
+
+class LlaveEntrada(BaseModel):
+    clave_actual: str = Field(max_length=200)
+    pey_api_key: str = Field(max_length=500)
+
+
+class ClaveEntrada(BaseModel):
+    clave_actual: str = Field(max_length=200)
+    clave_nueva: str = Field(max_length=200)
 
 
 def _monto(texto: str) -> Decimal:
@@ -201,6 +221,8 @@ def limpiar(estado: Estado) -> None:
         for sin in db.scalars(select(PagoSinAsignar).where(PagoSinAsignar.clabe_cifrada.is_not(None),
                                                            PagoSinAsignar.pagado < limite)):
             sin.clabe_cifrada = None
+        db.execute(delete(Sesion).where(Sesion.expira < ahora()))
+        db.execute(delete(Limite).where(Limite.vence < ahora()))
         db.commit()
 
 
@@ -235,30 +257,39 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Trama", lifespan=lifespan, docs_url="/api/docs" if cfg.es_mock else None,
                   redoc_url=None, openapi_url="/api/openapi.json" if cfg.es_mock else None)
     app.state.estado = estado
+    app.add_middleware(TopeDeCuerpo, max_xml_kb=cfg.max_xml_kb)
+    app.add_middleware(Cabeceras, hsts=not cfg.es_mock)  # la última es la de afuera: también cubre los 413
+    cuidar_registros()
 
     @app.exception_handler(TramaError)
     async def _error_negocio(request: Request, exc: TramaError):
-        return JSONResponse({"detail": str(exc)}, status_code=400)
+        headers = {"Retry-After": str(exc.reintentar_en)} if isinstance(exc, LimiteError) else None
+        return JSONResponse({"detail": str(exc)}, exc.status, headers)
 
     def db_dep():
         """Solo para rutas def: se cierra después de responder. Las async abren SesionAsync en su cuerpo."""
         with estado.Sesion() as db:
             yield db
 
+    def token_de(request: Request) -> str:
+        return request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+
     def negocio_dep(request: Request) -> Cuenta:
-        """El negocio principal entra con NEGOCIO_TOKEN; los registrados, con su sesión."""
-        token = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+        token = token_de(request)
         if not token:
             raise HTTPException(401, "Falta la contraseña")
-        if cfg.negocio_token and secrets.compare_digest(token.encode(), cfg.negocio_token.encode()):
-            return Cuenta(None, cfg.negocio_nombre)
-        negocio_id = leer_sesion(estado.cifrador, token)
-        if negocio_id is not None:
-            with estado.Sesion() as db:
-                n = db.get(Negocio, negocio_id)
-                if n:
-                    return Cuenta(n.id, n.nombre)
-        raise HTTPException(401, "Contraseña incorrecta o sesión vencida")
+        with estado.Sesion() as db:
+            cuenta = leer_sesion(db, cfg, token)
+        if cuenta is None:
+            raise HTTPException(401, "Tu sesión se cerró; vuelve a entrar")
+        return cuenta
+
+    def limitar_ip(db, request: Request, tipo: str, maximo: int, segundos: int) -> None:
+        ip = request.headers.get(cfg.cabecera_ip, "") if cfg.cabecera_ip else ""
+        ip = ip or (request.client.host if request.client else "")
+        contar(db, clave_limite(cfg, f"{tipo}-ip", ip), maximo, segundos,
+               "Demasiados intentos desde tu conexión. Espera un rato y vuelve a probar.")
+        db.commit()
 
     def de_cuenta(cuenta: Cuenta):
         """Filtro de pedidos que le tocan a esta cuenta."""
@@ -335,7 +366,8 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             return _pedido_json(p, cfg, publico=True)
 
     @app.post("/api/demo")
-    def demo(datos: CodigoEntrada, db=Depends(db_dep)):
+    def demo(datos: CodigoEntrada, request: Request, db=Depends(db_dep)):
+        limitar_ip(db, request, "demo", 20, HORA)
         p = crear_pedido_demo(db, cfg, datos.codigo)
         # Factura PPD sintética para mostrar los datos de los complementos de pago
         xml = cfdi_xml(f"demo-{p.token}", p.creado.astimezone(CDMX).strftime("%Y-%m-%dT%H:%M:%S"),
@@ -404,16 +436,18 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
 
     # ----- cuentas de negocio
     @app.post("/api/negocios/registro")
-    def registro(datos: RegistroEntrada, db=Depends(db_dep)):
+    def registro(datos: RegistroEntrada, request: Request, db=Depends(db_dep)):
+        limitar_ip(db, request, "registro", 10, HORA)
         n = registrar(db, estado.cifrador, nombre=datos.nombre, giro=datos.giro, correo=datos.correo,
                       clave=datos.clave, pey_api_key=datos.pey_api_key, llave_obligatoria=not cfg.es_mock)
         log.info("Se registró el negocio %s", n.id)
-        return {"token": emitir_sesion(estado.cifrador, n.id), "nombre": n.nombre}
+        return {"token": abrir_sesion(db, cfg, n.id), "nombre": n.nombre}
 
     @app.post("/api/negocios/entrar")
-    def iniciar_sesion(datos: EntrarEntrada, db=Depends(db_dep)):
-        n = entrar(db, datos.correo, datos.clave)
-        return {"token": emitir_sesion(estado.cifrador, n.id), "nombre": n.nombre}
+    def iniciar_sesion(datos: EntrarEntrada, request: Request, db=Depends(db_dep)):
+        limitar_ip(db, request, "entrar", 50, 15 * MINUTO)
+        cuenta = entrar(db, cfg, datos.correo, datos.clave)
+        return {"token": abrir_sesion(db, cfg, cuenta.id), "nombre": cuenta.nombre}
 
     if cfg.es_mock:
         @app.post("/api/simulador/pagar/{cobro_id}")
@@ -433,6 +467,17 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
                 return {"ok": True, "resultado": await procesar_evento(db, estado.pey, estado.cifrador, msg_id, verificado)}
 
     # ----- negocio
+    @app.post("/api/negocio/salir")
+    def salir(request: Request, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        cerrar_sesion(db, cfg, token_de(request))
+        return {"ok": True}
+
+    @app.get("/api/negocio/actividad")
+    def actividad(cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        suya = Auditoria.negocio_id.is_(None) if cuenta.id is None else Auditoria.negocio_id == cuenta.id
+        filas = db.scalars(select(Auditoria).where(suya).order_by(Auditoria.id.desc()).limit(50))
+        return [{"id": a.id, "fecha": a.fecha.isoformat(), "accion": a.accion, "objeto": a.objeto} for a in filas]
+
     @app.get("/api/negocio/cuenta")
     def cuenta_actual(cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
         if cuenta.id is None:
@@ -456,8 +501,43 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             raise TramaError("Ese secreto no parece válido; cópialo completo, empieza con whsec_")
         n = db.get(Negocio, cuenta.id)
         n.webhook_secreto_cifrado = estado.cifrador.cifrar_texto(secreto)
+        anotar(db, cuenta, "webhook cambiado")
         db.commit()
         return {"ok": True}
+
+    async def conciliar_antes_de_cambiar(negocio: Negocio) -> None:
+        """Con la llave nueva ya no se podrá preguntar por los cobros de la anterior."""
+        try:
+            async with asyncio.timeout(10):
+                await conciliar_negocio(estado, negocio, Counter())
+        except Exception as exc:  # noqa: BLE001 - la llave anterior puede estar revocada
+            log.warning("No se pudo conciliar el negocio %s antes de cambiar su llave: %s", negocio.id, exc)
+
+    @app.put("/api/negocio/cuenta/llave")
+    def cambiar_llave(datos: LlaveEntrada, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        n = confirmar_clave(db, cfg, cuenta, datos.clave_actual)
+        llave = datos.pey_api_key.strip()
+        if not llave:
+            raise TramaError("Pega tu nueva API key de pey")
+        if n.pey_api_key_cifrada:
+            db.refresh(n)
+            db.expunge(n)
+            db.commit()  # suelta la conexión mientras pey responde
+            anyio.from_thread.run(conciliar_antes_de_cambiar, n)
+            n = db.get(Negocio, cuenta.id)
+        n.pey_api_key_cifrada = estado.cifrador.cifrar_texto(llave)
+        n.webhook_secreto_cifrado = None  # en pey el webhook es de cada llave
+        suyas = select(Etapa.id).join(Etapa.pedido).where(Pedido.negocio_id == n.id)
+        db.execute(update(Cobro).where(Cobro.etapa_id.in_(suyas), Cobro.estado.in_(("creando", "pendiente")))
+                   .values(estado="reemplazado"), execution_options={"synchronize_session": False})
+        anotar(db, cuenta, "llave cambiada")
+        db.commit()
+        return {"ok": True}
+
+    @app.put("/api/negocio/cuenta/clave")
+    def cambiar_contrasena(datos: ClaveEntrada, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        cambiar_clave(db, confirmar_clave(db, cfg, cuenta, datos.clave_actual), datos.clave_nueva)
+        return {"token": abrir_sesion(db, cfg, cuenta.id)}
 
     @app.get("/api/negocio/pedidos")
     def lista(cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
@@ -500,6 +580,16 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             db.rollback()  # suelta el candado ya; la sesión se cierra hasta después de responder
             raise TramaError("El pedido ya tiene pagos; para cancelarlo primero devuelve el dinero")
         p.cancelado = True
+        anotar(db, cuenta, "pedido cancelado", p.folio)
+        db.commit()
+        return _pedido_json(p, cfg, publico=False)
+
+    @app.post("/api/negocio/pedidos/{pedido_id}/enlace")
+    def enlace_nuevo(pedido_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        """El enlace anterior deja de abrir el pedido."""
+        p = por_id(db, pedido_id, cuenta)
+        p.token = secrets.token_urlsafe(18)
+        anotar(db, cuenta, "enlace cambiado", p.folio)
         db.commit()
         return _pedido_json(p, cfg, publico=False)
 
@@ -586,20 +676,30 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             })
         return salida
 
+    def por_devolver_de(pago: Pago) -> Decimal:
+        monto = pago.monto if pago.extra else (pago.excedente or CERO)
+        if monto <= 0:
+            raise NoAplica("Ese pago no tiene nada por devolver")
+        return monto
+
     @app.post("/api/negocio/pagos/{pago_id}/clabe")
     def ver_clabe(pago_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
         """Muestra la CLABE completa solo para hacer una devolución manual por SPEI."""
         pago = pago_de(db, pago_id, cuenta)
+        monto = por_devolver_de(pago)
         if not pago.clabe_cifrada:
             raise HTTPException(404, "No hay CLABE guardada para ese pago")
-        log.info("Se consultó la CLABE del pago %s para devolución", pago_id)
-        por_devolver = pago.monto if pago.extra else (pago.excedente or 0)
-        return {"clabe": estado.cifrador.descifrar_texto(pago.clabe_cifrada), "monto": str(por_devolver)}
+        datos = {"clabe": estado.cifrador.descifrar_texto(pago.clabe_cifrada), "monto": str(monto)}
+        anotar(db, cuenta, "CLABE consultada", f"pago {pago_id}")
+        db.commit()
+        return datos
 
     @app.post("/api/negocio/pagos/{pago_id}/devuelto")
     def marcar_devuelto(pago_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
         pago = pago_de(db, pago_id, cuenta)
+        por_devolver_de(pago)
         pago.devuelto, pago.clabe_cifrada = True, None
+        anotar(db, cuenta, "pago devuelto", f"pago {pago_id}")
         db.commit()
         return {"ok": True}
 
@@ -627,13 +727,16 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         pago = sin_asignar_de(db, pago_id, cuenta)
         if not pago.clabe_cifrada:
             raise HTTPException(404, "No hay CLABE guardada para ese pago")
-        log.info("Se consultó la CLABE del pago sin asignar %s", pago_id)
-        return {"clabe": estado.cifrador.descifrar_texto(pago.clabe_cifrada), "monto": str(pago.monto)}
+        datos = {"clabe": estado.cifrador.descifrar_texto(pago.clabe_cifrada), "monto": str(pago.monto)}
+        anotar(db, cuenta, "CLABE consultada", f"pago sin pedido {pago_id}")
+        db.commit()
+        return datos
 
     @app.post("/api/negocio/pagos-sin-asignar/{pago_id}/resuelto")
     def marcar_resuelto(pago_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
         pago = sin_asignar_de(db, pago_id, cuenta)
         pago.resuelto, pago.clabe_cifrada = True, None
+        anotar(db, cuenta, "pago sin pedido revisado", f"pago sin pedido {pago_id}")
         db.commit()
         return {"ok": True}
 

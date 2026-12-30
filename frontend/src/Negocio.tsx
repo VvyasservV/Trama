@@ -26,7 +26,11 @@ export default function Negocio({ config }: { config: Config }) {
 
   if (!cuenta) return <Acceso config={config} abrir={abrir} />;
 
-  const salir = () => { almacen.guardar(CLAVE, null); setCuenta(null); setToken(""); };
+  const salir = () => {
+    api.neg.post("salir", token).catch(() => { /* la sesión vence sola en 12 horas */ });
+    almacen.guardar(CLAVE, null); setCuenta(null);
+    setToken("");
+  };
   const pestanas: [Vista, string][] = [
     ["metricas", "Resumen"], ["pedidos", "Pedidos"], ["nuevo", "+ Nuevo pedido"], ["pagos", "Pagos"], ["cuenta", "Cuenta"],
   ];
@@ -52,7 +56,7 @@ export default function Negocio({ config }: { config: Config }) {
       {vista === "pedidos" && <Lista token={token} abrir={(id) => setVista(id)} />}
       {vista === "nuevo" && <NuevoPedido token={token} config={config} creado={(id) => setVista(id)} />}
       {vista === "pagos" && <><SinAsignar token={token} /><Pagos token={token} /></>}
-      {vista === "cuenta" && <Cuenta token={token} cuenta={cuenta} cambio={() => abrir(token, "cuenta")} />}
+      {vista === "cuenta" && <Cuenta token={token} cuenta={cuenta} cambio={(t = token) => abrir(t, "cuenta")} />}
       {typeof vista === "number" && <Detalle token={token} id={vista} volver={() => setVista("pedidos")} />}
       </div>
     </div>
@@ -77,12 +81,9 @@ function Acceso({ config, abrir }: { config: Config; abrir: (t: string, primera?
       if (modo === "registro") {
         const r = await api.registro({ nombre, giro, correo, clave, pey_api_key: llave });
         await abrir(r.token, "cuenta");
-      } else if (correo.trim()) {
-        const r = await api.entrar(correo, clave);
-        await abrir(r.token);
       } else {
-        // Sin correo: es la contraseña del negocio principal
-        await abrir(clave);
+        const r = await api.entrar(correo, clave); // sin correo entra el negocio principal
+        await abrir(r.token);
       }
     } catch (err) {
       setError((err as Error).message);
@@ -147,7 +148,7 @@ function Acceso({ config, abrir }: { config: Config; abrir: (t: string, primera?
   );
 }
 
-function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegocio; cambio: () => void }) {
+function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegocio; cambio: (token?: string) => Promise<void> }) {
   const [secreto, setSecreto] = useState("");
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -215,7 +216,92 @@ function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegoci
           </>
         )}
       </section>
+      {!cuenta.principal && (
+        <>
+          <CambioProtegido titulo="Cambia tu llave de pey" etiqueta="Nueva API key de pey" boton="Cambiar llave"
+            listo="Listo. Ahora crea el webhook de la llave nueva y pega su secreto."
+            guardar={async (clave_actual, pey_api_key) => {
+              await api.neg.put("cuenta/llave", token, { clave_actual, pey_api_key });
+              await cambio();
+            }}>
+            Hazlo antes de borrar la llave anterior en pey, para registrar los pagos que falten. Los cobros abiertos
+            se cancelan y tus clientes tendrán que generar otro.
+          </CambioProtegido>
+          <CambioProtegido titulo="Cambia tu contraseña" etiqueta="Nueva contraseña" boton="Cambiar contraseña" minimo={8}
+            listo="Listo. Se cerraron las demás sesiones."
+            guardar={async (clave_actual, clave_nueva) => {
+              const r = await api.neg.put<{ token: string }>("cuenta/clave", token, { clave_actual, clave_nueva });
+              await cambio(r.token);
+            }}>
+            Se cierran todas las sesiones abiertas, menos esta.
+          </CambioProtegido>
+        </>
+      )}
+      <Actividad token={token} />
     </div>
+  );
+}
+
+function CambioProtegido({ titulo, etiqueta, boton, listo, minimo, guardar, children }: {
+  titulo: string; etiqueta: string; boton: string; listo: string; minimo?: number;
+  guardar: (claveActual: string, nuevo: string) => Promise<void>; children: React.ReactNode;
+}) {
+  const [actual, setActual] = useState("");
+  const [nuevo, setNuevo] = useState("");
+  const [mensaje, setMensaje] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const enviar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setMensaje(null);
+    setEnviando(true);
+    try {
+      await guardar(actual, nuevo);
+      setActual("");
+      setNuevo("");
+      setMensaje(listo);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setEnviando(false);
+    }
+  };
+  return (
+    <section className="tarjeta">
+      <h2>{titulo}</h2>
+      <p className="letra-chica">{children}</p>
+      <form onSubmit={enviar}>
+        <label className="campo">Contraseña actual
+          <input type="password" value={actual} onChange={(e) => setActual(e.target.value)} required autoComplete="current-password" />
+        </label>
+        <label className="campo">{etiqueta}
+          <input type="password" value={nuevo} onChange={(e) => setNuevo(e.target.value)} required minLength={minimo}
+            autoComplete={minimo ? "new-password" : "off"} spellCheck={false} />
+        </label>
+        <button className="boton-secundario" type="submit" disabled={enviando}>{enviando ? "Un momento…" : boton}</button>
+      </form>
+      {mensaje && <p className="texto-aviso" role="status">{mensaje}</p>}
+      {error && <p className="texto-error" role="alert">{error}</p>}
+    </section>
+  );
+}
+
+function Actividad({ token }: { token: string }) {
+  const [filas, setFilas] = useState<{ id: number; fecha: string; accion: string; objeto: string }[]>([]);
+  useEffect(() => {
+    api.neg.get<typeof filas>("actividad", token).then(setFilas).catch(() => { /* es solo informativa */ });
+  }, [token]);
+  if (filas.length === 0) return null;
+  return (
+    <section className="tarjeta">
+      <h2>Actividad reciente</h2>
+      <ul className="historial">
+        {filas.map((a) => (
+          <li key={a.id}><span className="historial-fecha">{fechaCorta(a.fecha)}</span><span>{a.accion}{a.objeto && ` · ${a.objeto}`}</span></li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -416,6 +502,11 @@ function Detalle({ token, id, volver }: { token: string; id: number; volver: () 
           )}`} target="_blank" rel="noreferrer">Mandar por WhatsApp</a>
           <a className="boton-secundario" href={`#/p/${p.token}`} target="_blank" rel="noreferrer">Ver como cliente</a>
         </div>
+        <button className="enlace" onClick={() => {
+          if (window.confirm("El enlace actual dejará de funcionar y tendrás que mandar el nuevo. ¿Generar otro?")) {
+            accion(() => api.neg.post<Pedido>(`pedidos/${p.id}/enlace`, token)).then(() => setMensaje((m) => m ?? "Enlace nuevo listo: mándaselo a tu cliente"));
+          }
+        }}>Generar un enlace nuevo</button>
       </section>
 
       <section className="tarjeta">

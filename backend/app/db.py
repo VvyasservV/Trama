@@ -202,6 +202,32 @@ class PagoSinAsignar(Base):
     resuelto: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class Sesion(Base):
+    """Sesión del panel. negocio_id vacío = negocio principal."""
+    __tablename__ = "sesiones"
+    huella: Mapped[str] = mapped_column(String(64), primary_key=True)
+    negocio_id: Mapped[int | None] = mapped_column(ForeignKey("negocios.id"), nullable=True, index=True)
+    expira: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class Limite(Base):
+    """Cuántas veces se hizo algo hasta `vence`. La clave no contiene el dato original."""
+    __tablename__ = "limites"
+    clave: Mapped[str] = mapped_column(String(100), primary_key=True)
+    n: Mapped[int] = mapped_column(Integer)
+    vence: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class Auditoria(Base):
+    """Acciones delicadas del panel. negocio_id vacío = negocio principal."""
+    __tablename__ = "auditoria"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    fecha: Mapped[datetime] = mapped_column(UTCDateTime, default=ahora)
+    negocio_id: Mapped[int | None] = mapped_column(ForeignKey("negocios.id"), nullable=True, index=True)
+    accion: Mapped[str] = mapped_column(String(40))
+    objeto: Mapped[str] = mapped_column(String(80), default="")
+
+
 class EventoWebhook(Base):
     __tablename__ = "eventos_webhook"
     webhook_id: Mapped[str] = mapped_column(String(128), primary_key=True)

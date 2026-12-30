@@ -26,6 +26,8 @@ from sqlalchemy.orm import Session
 
 from .config import Settings
 from .db import CERO, Avance, Cobro, Etapa, EventoWebhook, Pago, PagoSinAsignar, Pedido, ahora
+from .errores import LimiteError, TramaError
+from .limites import HORA, clave_limite, contar
 from .pey import ClientePey, PeyError
 from .storage import Cifrador
 
@@ -35,10 +37,8 @@ EVENTOS_PAGO = {"codi.qr.payment_received", "codi.pn.payment_received"}
 MAX_ETAPAS = 6
 PLAZO_CREAR_SEG = 60  # más que el tiempo máximo que espera el cliente de pey
 ESPERA_VISITA_SEG = 5
-
-
-class TramaError(Exception):
-    """Error de negocio que se le puede mostrar al usuario."""
+MAX_COBROS_HORA = 10  # por etapa, sin contar los pagados
+MAX_PUSH_DIA = 10  # por celular
 
 
 def pesos(v: Decimal) -> str:
@@ -183,11 +183,19 @@ async def crear_cobro(db: Session, pey: ClientePey, cfg: Settings, etapa: Etapa,
         raise TramaError("Esta etapa todavía no se puede pagar" if etapa.estado == "pendiente"
                          else "Esta etapa ya está pagada")
     anterior = next((c for c in etapa.cobros if c.estado in ("creando", "pendiente")), None)
-    if anterior and anterior.vigente:
-        # Clics repetidos o dos pestañas: se muestra el que ya existe
-        if anterior.estado == "creando" or (anterior.metodo == metodo and not reemplazar):
-            db.commit()
-            return anterior
+    vigente = anterior is not None and anterior.vigente
+    if vigente and (anterior.estado == "creando" or (anterior.metodo == metodo and not reemplazar)):
+        db.commit()
+        return anterior  # clics repetidos o dos pestañas: se muestra el que ya existe
+    # Con el enlace se podrían mandar solicitudes sin parar a cualquier celular
+    recientes = [c for c in etapa.cobros if c.creado > ahora() - timedelta(hours=1)
+                 and c.estado not in ("pagado", "fallido")]
+    if len(recientes) >= MAX_COBROS_HORA:
+        raise LimiteError("Se generaron demasiados cobros para esta etapa. Intenta de nuevo en una hora.", HORA)
+    if metodo == "push":
+        contar(db, clave_limite(cfg, "push", telefono), MAX_PUSH_DIA, 24 * HORA,
+               "Ese celular ya recibió demasiadas solicitudes hoy. Paga con el código QR o intenta mañana.")
+    if vigente:
         anterior.estado = "reemplazado"
     elif anterior:
         anterior.estado = "expirado" if anterior.estado == "pendiente" else "sin_respuesta"

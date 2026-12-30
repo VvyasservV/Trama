@@ -151,6 +151,7 @@ export const api = {
     get: <T,>(ruta: string, token: string) =>
       pedir<T>(`/api/negocio/${ruta}`, { headers: { Authorization: `Bearer ${token}` } }),
     post: <T,>(ruta: string, token: string, cuerpo: unknown = {}) => pedir<T>(`/api/negocio/${ruta}`, json("POST", cuerpo, token)),
+    put: <T,>(ruta: string, token: string, cuerpo: unknown) => pedir<T>(`/api/negocio/${ruta}`, json("PUT", cuerpo, token)),
     subir: <T,>(ruta: string, token: string, archivo: File) => {
       const fd = new FormData();
       fd.append("archivo", archivo, archivo.name);
