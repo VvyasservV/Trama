@@ -28,7 +28,7 @@ export default function Privacidad() {
           <strong>Datos del pago:</strong> monto, fecha, clave de rastreo y la CLABE desde la que pagaste, que envía pey
           al confirmar el cobro. La CLABE solo sirve para devolverte dinero si hace falta.
         </li>
-        <li><strong>Celular:</strong> si eliges “cobro a mi celular”, se usa solo para mandar esa solicitud CoDi a través de pey. No se guarda.</li>
+        <li><strong>Celular:</strong> si eliges “cobro a mi celular”, se usa solo para mandar esa solicitud CoDi a través de pey. Guardamos solo los últimos 4 dígitos, para que confirmes a qué número se mandó.</li>
         <li><strong>Factura:</strong> si el negocio sube el XML del pedido, guardamos UUID, RFC, total y método de pago para calcular los complementos de pago.</li>
       </ul>
 
