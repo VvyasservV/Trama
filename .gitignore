@@ -8,3 +8,6 @@ frontend/dist/
 .venv/
 .ruff_cache/
 *.tsbuildinfo
+
+# Respaldos de la base
+respaldos/

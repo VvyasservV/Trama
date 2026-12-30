@@ -3,9 +3,12 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from decimal import Decimal
+from pathlib import Path
 
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, create_engine, inspect, text,
+    Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, create_engine, text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 from sqlalchemy.types import TypeDecorator
@@ -173,7 +176,7 @@ class EventoWebhook(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
-def _conectar(url: str):
+def conectar(url: str):
     kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {"pool_pre_ping": True}
     if url.startswith("postgres://"):  # Render/Heroku usan el prefijo viejo
         url = url.replace("postgres://", "postgresql+psycopg://", 1)
@@ -183,9 +186,8 @@ def _conectar(url: str):
 
 
 def crear_motor(url: str):
-    motor = _conectar(url)
-    Base.metadata.create_all(motor)
-    _migrar(motor)
+    motor = conectar(url)
+    migrar(motor)
     return motor, sessionmaker(bind=motor, expire_on_commit=False)
 
 
@@ -195,13 +197,18 @@ def sesiones_async(url: str):
     Esas rutas piden la conexión en el bucle de eventos: si tuvieran que esperar una, el servidor se
     congelaría. No la esperan porque la sueltan antes de cada await, así que solo usan una a la vez.
     """
-    return sessionmaker(bind=_conectar(url), expire_on_commit=False)
+    return sessionmaker(bind=conectar(url), expire_on_commit=False)
 
 
-def _migrar(motor) -> None:
-    """create_all no agrega columnas a tablas que ya existen: las agrego aquí."""
-    columnas = {c["name"] for c in inspect(motor).get_columns("pedidos")}
-    if "negocio_id" not in columnas:
-        with motor.begin() as con:
-            con.execute(text("ALTER TABLE pedidos ADD COLUMN negocio_id INTEGER REFERENCES negocios(id)"))
-            con.execute(text("CREATE INDEX IF NOT EXISTS ix_pedidos_negocio_id ON pedidos (negocio_id)"))
+def migrar(motor) -> None:
+    """Aplica las migraciones pendientes en una sola transacción: si algo falla, la base queda como estaba.
+
+    Corre al arrancar porque el plan gratis de Render no tiene un paso previo al despliegue. El candado
+    evita que dos procesos migren a la vez.
+    """
+    cfg = Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
+    with motor.begin() as con:
+        if con.dialect.name == "postgresql":
+            con.execute(text("SELECT pg_advisory_xact_lock(7264001)"))
+        cfg.attributes["connection"] = con
+        command.upgrade(cfg, "head")
