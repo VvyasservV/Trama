@@ -35,7 +35,7 @@ export default function Privacidad() {
 
       <h2>Datos de los negocios registrados</h2>
       <ul>
-        <li><strong>Nombre del negocio, giro y correo:</strong> para identificar tu cuenta, dejarte entrar y mostrar tu nombre a tus clientes.</li>
+        <li><strong>Nombre del negocio, giro, correo y RFC:</strong> para identificar tu cuenta, comprobar que las facturas son tuyas, dejarte entrar y mostrar tu nombre a tus clientes.</li>
         <li><strong>Contraseña:</strong> no la guardamos; solo guardamos una huella cifrada (hash) que no se puede revertir.</li>
         <li>
           <strong>API key de pey y secreto del webhook:</strong> se guardan cifrados y solo se usan para crear tus cobros y
@@ -48,7 +48,7 @@ export default function Privacidad() {
 
       <h2>Cuánto tiempo los guardamos</h2>
       <ul>
-        <li>La CLABE se guarda cifrada y se borra al completar una devolución o a los 30 días.</li>
+        <li>La CLABE se guarda cifrada y se borra un día después de completar una devolución o a los 30 días del pago. Quedan sus últimos 4 dígitos para reconocer el pago.</li>
         <li>Los pedidos y registros de cobro se conservan mientras el negocio los necesite para aclaraciones y obligaciones fiscales.</li>
         <li>La página pública de un pedido solo muestra tu primer nombre; quien tenga el enlace puede verla.</li>
         <li>Los datos de la cuenta de un negocio se conservan mientras la cuenta exista; si pides darla de baja, se borran junto con tu llave de pey.</li>

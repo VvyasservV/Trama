@@ -215,7 +215,7 @@ def test_pago_tardio_de_un_cobro_ya_expirado_se_aplica(client, app):
     assert client.get(f"/api/p/{p['token']}").json()["etapas"][0]["estado"] == "pagada"
 
 
-def test_devolucion_muestra_la_clabe_una_vez_y_la_borra(client, app):
+def test_devolucion_muestra_la_clabe_mientras_haga_falta(client, app):
     p = nuevo_pedido(client)
     pagar(client, app, cobrar(client, p["token"], 1)["id"], cambios={"amount": 3700.0})
     pago = client.get("/api/negocio/pagos", headers=NEG).json()[0]
@@ -224,9 +224,9 @@ def test_devolucion_muestra_la_clabe_una_vez_y_la_borra(client, app):
     datos = client.post(f"{ruta}/clabe", headers=NEG).json()
     assert len(datos["clabe"]) == 18 and datos["monto"] == "100.00"
     assert client.get("/api/negocio/metricas", headers=NEG).json()["devoluciones_pendientes"] == 1
-    assert client.post(f"{ruta}/devuelto", headers=NEG).status_code == 200
+    assert client.post(f"{ruta}/devoluciones", json={"monto": "100"}, headers=NEG).status_code == 200
     assert client.get("/api/negocio/metricas", headers=NEG).json()["devoluciones_pendientes"] == 0
-    assert client.post(f"{ruta}/clabe", headers=NEG).status_code == 404
+    assert client.post(f"{ruta}/clabe", headers=NEG).status_code == 409
 
 
 def test_simulador_paga_un_cobro(client):
@@ -333,7 +333,7 @@ def test_exportacion_excel(client, app):
     pagar(client, app, cobrar(client, p["token"], 1)["id"])
     r = client.get("/api/negocio/exportar.xlsx", headers=NEG)
     wb = load_workbook(io.BytesIO(r.content))
-    assert wb.sheetnames == ["Pedidos", "Pagos CoDi", "Datos para REP"]
+    assert wb.sheetnames == ["Pedidos", "Pagos CoDi", "Devoluciones", "Datos para REP"]
     assert wb["Pedidos"]["F2"].value == 3600
     assert wb["Datos para REP"]["J2"].value == 3600
 

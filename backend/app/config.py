@@ -22,6 +22,7 @@ class Settings(BaseSettings):
 
     # Datos del negocio que usa esta instalación de Trama
     negocio_nombre: str = "Taller Roble y Nogal"
+    negocio_rfc: str = ""  # para comprobar que las facturas que se suben son suyas
     negocio_token: str = ""  # contraseña del panel del negocio
 
     # Tope por cobro: algunos bancos limitan cada operación CoDi (p. ej. $8,000).

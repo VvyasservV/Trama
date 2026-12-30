@@ -36,7 +36,9 @@ recibe ni retiene el dinero. pey confirmó por escrito que este esquema cumple s
    se cobra en varias partes.
 7. Un pago que no aplica (otro QR, otra moneda, incompleto o a una etapa ya pagada) se guarda para
    devolverlo por SPEI: pey no tiene endpoint de devoluciones, pero manda la CLABE de quien pagó,
-   que se guarda cifrada y se borra al devolver o a los 30 días.
+   que se guarda cifrada y se borra un día después de devolver o a los 30 días.
+8. El negocio registra en Pagos cada devolución que hizo desde su banco, completa o en partes, y tiene un día para
+   deshacerla. Lo devuelto se descuenta de la etapa. Un pedido con pagos se puede cancelar cuando todo está devuelto.
 
 El dinero siempre va directo a la cuenta del negocio ligada a su API key; Trama no recibe ni
 concentra pagos.
@@ -123,6 +125,12 @@ python -m app.conciliar --dias 10
 
 Si el resultado trae `error`, pey no respondió o mandó datos que no se pudieron leer. Compara esos días con las
 transacciones del portal de pey antes de darlos por revisados.
+
+## Facturas
+
+El panel acepta la factura de ingreso del pedido, en pesos y emitida por el RFC del negocio, y no deja usar la misma en
+dos pedidos. Cada negocio guarda su RFC en Cuenta; el del negocio principal va en `NEGOCIO_RFC`. Si el total no
+coincide, si la factura no es PPD o si es posterior a un pago, se guarda y se avisa.
 
 ## Base de datos
 

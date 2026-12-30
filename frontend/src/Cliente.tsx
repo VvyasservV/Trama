@@ -114,7 +114,7 @@ export default function Cliente({ token, config }: { token: string; config: Conf
                   ? `Pagada ${e.liquidada ? fechaCorta(e.liquidada) : ""}${e.al_pagar ? ` · ${e.al_pagar}` : ""}`
                   : e.estado === "por_cobrar"
                     ? Number(e.pagado) > 0 ? `Pagado ${pesos(e.pagado)} · faltan ${pesos(e.restante)}` : "Toca pagar esta etapa"
-                    : "Se cobra cuando el negocio avise"}
+                    : `${Number(e.pagado) > 0 ? `Pagado ${pesos(e.pagado)} · ` : ""}Se cobra cuando el negocio avise`}
               </span>
               {recien?.orden === e.orden && (
                 <div className="confirmacion" role="status">

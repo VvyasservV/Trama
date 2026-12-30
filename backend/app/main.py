@@ -7,16 +7,18 @@ import contextlib
 import json
 import logging
 import os
+import re
 import secrets
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
+from typing import Annotated
 from zoneinfo import ZoneInfo
 
 import anyio.from_thread
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 from sqlalchemy import delete, select, update
 from standardwebhooks.webhooks import Webhook, WebhookVerificationError
 
@@ -28,9 +30,10 @@ from .cuentas import (
     Cuenta, abrir_sesion, anotar, cambiar_clave, cerrar_sesion, confirmar_clave, entrar, leer_sesion, registrar,
 )
 from .db import (
-    CERO, Auditoria, Cobro, Etapa, Factura, Limite, Negocio, Pago, PagoSinAsignar, Pedido, Sesion, ahora, crear_motor,
-    sesiones_async,
+    CERO, Auditoria, Cobro, Devolucion, Etapa, Factura, Limite, Negocio, Pago, PagoSinAsignar, Pedido, Sesion, ahora,
+    crear_motor, sesiones_async,
 )
+from .devoluciones import clabe_ya_no_hace_falta, deshacer_devolucion, registrar_devolucion, se_puede_deshacer
 from .errores import LimiteError, NoAplica, TramaError
 from .excel import exportar
 from .limites import HORA, MINUTO, clave_limite, contar
@@ -39,13 +42,17 @@ from .pagos import (
     crear_pedido_demo, estado_pedido, habilitar_etapa, procesar_evento, revisar_cobro,
 )
 from .pey import ClientePey, PeyError, PeyHttp, PeySimulado
-from .rep import complementos, revisar_factura
+from .rep import avisos_de_la_factura, complementos, revisar_factura
 from .seguridad import Cabeceras, TopeDeCuerpo, cuidar_registros
 from .storage import Cifrador
+from .textos import leer_decimal, limpiar_texto
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("trama")
 CDMX = ZoneInfo("America/Mexico_City")
+RFC = re.compile(r"[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}")
+UUID = re.compile(r"[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}")
+Texto = Annotated[str, AfterValidator(limpiar_texto)]
 
 
 class Estado:
@@ -91,14 +98,14 @@ class Estado:
 # ---------------------------------------------------------------- esquemas
 
 class EtapaEntrada(BaseModel):
-    nombre: str = Field(max_length=80)
+    nombre: Texto = Field(max_length=80)
     monto: str
-    al_pagar: str = Field("", max_length=80)
+    al_pagar: Texto = Field("", max_length=80)
 
 
 class PedidoEntrada(BaseModel):
-    cliente: str = Field(max_length=120)
-    descripcion: str = Field(max_length=1000)
+    cliente: Texto = Field(max_length=120)
+    descripcion: Texto = Field(max_length=1000)
     total: str
     etapas: list[EtapaEntrada]
 
@@ -111,7 +118,7 @@ class CobroEntrada(BaseModel):
 
 
 class TextoEntrada(BaseModel):
-    texto: str = Field("", max_length=500)
+    texto: Texto = Field("", max_length=500)
 
 
 class CodigoEntrada(BaseModel):
@@ -119,8 +126,8 @@ class CodigoEntrada(BaseModel):
 
 
 class RegistroEntrada(BaseModel):
-    nombre: str = Field(max_length=120)
-    giro: str = Field("", max_length=60)
+    nombre: Texto = Field(max_length=120)
+    giro: Texto = Field("", max_length=60)
     correo: str = Field(max_length=254)
     clave: str = Field(max_length=200)
     pey_api_key: str = Field("", max_length=500)
@@ -145,11 +152,25 @@ class ClaveEntrada(BaseModel):
     clave_nueva: str = Field(max_length=200)
 
 
+class RfcEntrada(BaseModel):
+    rfc: str = Field(max_length=20)
+
+
+class ClabeEntrada(BaseModel):
+    # La CLABE de un pago que se aplicó bien solo se muestra si se pide para devolverlo
+    devolver_aplicado: bool = False
+
+
+class DevolucionEntrada(BaseModel):
+    monto: str = Field(max_length=30)
+    clave_rastreo: str = Field("", max_length=60)
+
+
 def _monto(texto: str) -> Decimal:
-    try:
-        return Decimal(str(texto).replace(",", "").replace("$", "").strip()).quantize(Decimal("0.01"))
-    except InvalidOperation:
-        raise TramaError(f"Monto inválido: {texto}")
+    valor = leer_decimal(texto.replace(",", "").replace("$", "").strip())
+    if valor is None:
+        raise TramaError(f"Monto inválido: {texto[:30]}")
+    return valor.quantize(Decimal("0.01"))
 
 
 # ---------------------------------------------------------------- vistas
@@ -202,6 +223,7 @@ def _pedido_json(p: Pedido, cfg: Settings, publico: bool) -> dict:
             "receptor_nombre": f.receptor_nombre,
         }
         datos["complementos"] = complementos(p)
+        datos["avisos_factura"] = avisos_de_la_factura(p)
     return datos
 
 
@@ -218,6 +240,9 @@ def limpiar(estado: Estado) -> None:
     with estado.SesionAsync() as db:
         for pago in db.scalars(select(Pago).where(Pago.clabe_cifrada.is_not(None), Pago.pagado < limite)):
             pago.clabe_cifrada = None
+        for pago in db.scalars(select(Pago).where(Pago.clabe_cifrada.is_not(None), Pago.devoluciones.any())):
+            if clabe_ya_no_hace_falta(pago):
+                pago.clabe_cifrada = None
         for sin in db.scalars(select(PagoSinAsignar).where(PagoSinAsignar.clabe_cifrada.is_not(None),
                                                            PagoSinAsignar.pagado < limite)):
             sin.clabe_cifrada = None
@@ -328,16 +353,28 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
                 await revisar_cobro(db, estado.pey_de(p.negocio), estado.cifrador, e.cobros[-1])
         db.refresh(p)
 
+    def rfc_de(db, cuenta_id: int | None) -> str:
+        return (cfg.negocio_rfc.strip().upper() if cuenta_id is None else db.get(Negocio, cuenta_id).rfc)
+
     def guardar_factura(db, p: Pedido, c) -> list[str]:
         if not c.uuid:
             raise TramaError("El XML no trae timbre fiscal (UUID)")
-        avisos = revisar_factura(c, p)
+        if not UUID.fullmatch(c.uuid):
+            raise TramaError("El timbre fiscal del XML no es válido")
+        # La factura de la demo es de ejemplo: no la emite el negocio
+        avisos = revisar_factura(c, p, "" if p.demo else rfc_de(db, p.negocio_id))
+        del_negocio = Pedido.negocio_id.is_(None) if p.negocio_id is None else Pedido.negocio_id == p.negocio_id
+        otro = db.scalar(select(Pedido).join(Pedido.factura).where(
+            del_negocio, Pedido.id != p.id, Pedido.cancelado.is_(False), Factura.uuid == c.uuid).limit(1))
+        if otro:
+            raise TramaError(f"Esa factura ya está en el pedido {otro.folio}")
         if p.factura:
             db.delete(p.factura)
             db.flush()
-        db.add(Factura(pedido=p, uuid=c.uuid, serie_folio=f"{c.serie}-{c.folio}".strip("-"), fecha=c.fecha,
-                       metodo_pago=c.metodo_pago, moneda=c.moneda or "MXN", total=c.total,
-                       emisor_rfc=c.emisor_rfc, receptor_rfc=c.receptor_rfc, receptor_nombre=c.receptor_nombre))
+        # SQLite guarda textos de cualquier largo; Postgres rechaza los que no caben en la columna
+        db.add(Factura(pedido=p, uuid=c.uuid, serie_folio=f"{c.serie}-{c.folio}".strip("-")[:60], fecha=c.fecha[:25],
+                       metodo_pago=c.metodo_pago[:3], moneda="MXN", total=c.total, emisor_rfc=c.emisor_rfc[:13],
+                       receptor_rfc=c.receptor_rfc[:13], receptor_nombre=c.receptor_nombre[:255]))
         db.commit()
         db.refresh(p)
         return avisos
@@ -481,10 +518,10 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     @app.get("/api/negocio/cuenta")
     def cuenta_actual(cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
         if cuenta.id is None:
-            return {"nombre": cuenta.nombre, "principal": True, "giro": "", "correo": None,
+            return {"nombre": cuenta.nombre, "principal": True, "giro": "", "correo": None, "rfc": rfc_de(db, None),
                     "webhook_ruta": "/api/webhooks/pey", "webhook_listo": True, "llave_lista": True}
         n = db.get(Negocio, cuenta.id)
-        return {"nombre": n.nombre, "principal": False, "giro": n.giro, "correo": n.correo,
+        return {"nombre": n.nombre, "principal": False, "giro": n.giro, "correo": n.correo, "rfc": n.rfc,
                 "webhook_ruta": f"/api/webhooks/pey/{n.id}", "webhook_listo": bool(n.webhook_secreto_cifrado),
                 "llave_lista": bool(n.pey_api_key_cifrada)}
 
@@ -502,6 +539,18 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         n = db.get(Negocio, cuenta.id)
         n.webhook_secreto_cifrado = estado.cifrador.cifrar_texto(secreto)
         anotar(db, cuenta, "webhook cambiado")
+        db.commit()
+        return {"ok": True}
+
+    @app.put("/api/negocio/cuenta/rfc")
+    def guardar_rfc(datos: RfcEntrada, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        if cuenta.id is None:
+            raise TramaError("El RFC del negocio principal se cambia en las variables de entorno")
+        rfc = datos.rfc.strip().upper()
+        if not RFC.fullmatch(rfc):
+            raise TramaError("Ese RFC no parece válido; revisa que tenga 12 o 13 caracteres")
+        db.get(Negocio, cuenta.id).rfc = rfc
+        anotar(db, cuenta, "RFC cambiado", rfc)
         db.commit()
         return {"ok": True}
 
@@ -576,9 +625,10 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     def cancelar(pedido_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
         p = por_id(db, pedido_id, cuenta)
         bloquear_pedido(db, p.id)  # un pago puede estarse guardando en este momento
-        if any(e.pagado > 0 for e in p.etapas):
+        # También se miran los pagos: en datos viejos la etapa puede decir menos de lo que se recibió
+        if any(e.pagado > 0 or any(pg.neto > 0 for c in e.cobros for pg in c.pagos) for e in p.etapas):
             db.rollback()  # suelta el candado ya; la sesión se cierra hasta después de responder
-            raise TramaError("El pedido ya tiene pagos; para cancelarlo primero devuelve el dinero")
+            raise TramaError("El pedido ya tiene pagos. Para cancelarlo, primero registra su devolución en Pagos")
         p.cancelado = True
         anotar(db, cuenta, "pedido cancelado", p.folio)
         db.commit()
@@ -643,7 +693,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             "vendido_mxn": str(sum((p.total for p in reales), CERO)),
             "cobrado_mxn": str(sum((e.pagado for p in reales for e in p.etapas), CERO)),
             "por_cobrar_mxn": str(sum((e.restante for p in reales for e in p.etapas), CERO)),
-            "recibido_codi_mxn": str(sum((p.monto - (p.excedente or CERO) for p in buenos), CERO)),
+            "recibido_codi_mxn": str(sum((p.neto for p in buenos), CERO)),
             "cobros": {"generados": len(cobros), "pagados": len(pagados),
                        "expirados": sum(1 for c in cobros if c.estado == "expirado"),
                        "qr": sum(1 for c in cobros if c.metodo == "qr"),
@@ -651,12 +701,13 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             "conversion_cobro_a_pago": round(len(pagados) / len(resueltos), 3) if resueltos else None,
             "mediana_seg_qr_a_pago": mediana(qr_a_pago),
             "mediana_seg_etapa_a_pago": mediana(espera),
-            "comision_tarjeta_evitada_est_mxn": str(sum((comision_tarjeta(cfg, p.monto) for p in buenos), CERO)),
+            "comision_tarjeta_evitada_est_mxn": str(sum((comision_tarjeta(cfg, p.monto) for p in buenos if p.neto > 0),
+                                                        CERO)),
             "supuesto_tarjeta": f"{cfg.tarjeta_comision_pct}% + ${cfg.tarjeta_comision_fija}"
                                 + (" + IVA" if cfg.tarjeta_iva else ""),
             "pagos_por_hora": [por_hora.get(h, 0) for h in range(24)],
             "pagos_por_dia": [{"dia": d.isoformat(), "pagos": por_dia.get(d, 0)} for d in dias],
-            "devoluciones_pendientes": sum(1 for p in pagos if (p.extra or p.excedente > 0) and not p.devuelto),
+            "devoluciones_pendientes": sum(1 for p in pagos if p.por_devolver > 0),
         }
 
     @app.get("/api/negocio/pagos")
@@ -669,37 +720,49 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             salida.append({
                 "id": p.id, "folio": etapa.pedido.folio, "etapa": etapa.nombre, "monto": str(p.monto),
                 "pagado": p.pagado.astimezone(CDMX).isoformat(timespec="seconds"), "extra": p.extra,
-                "excedente": str(p.excedente or 0), "motivo": p.motivo,
-                "por_devolver": str(p.monto if p.extra else (p.excedente or 0)), "devuelto": p.devuelto,
+                "excedente": str(p.excedente or 0), "motivo": p.motivo, "cliente": etapa.pedido.cliente,
+                "por_devolver": f"{p.por_devolver:.2f}", "devolvible": f"{p.devolvible:.2f}",
+                "devuelto": f"{p.devuelto_total:.2f}",
+                "devoluciones": [{"id": d.id, "monto": str(d.monto), "clave_rastreo": d.clave_rastreo,
+                                  "fecha": d.fecha.isoformat() if d.fecha else None,
+                                  "se_puede_deshacer": se_puede_deshacer(d)} for d in p.devoluciones],
                 "clabe": f"••••{p.clabe_ultimos4}" if p.clabe_ultimos4 else None,
                 "clabe_disponible": p.clabe_cifrada is not None, "clave_rastreo": p.clave_rastreo,
             })
         return salida
 
-    def por_devolver_de(pago: Pago) -> Decimal:
-        monto = pago.monto if pago.extra else (pago.excedente or CERO)
-        if monto <= 0:
-            raise NoAplica("Ese pago no tiene nada por devolver")
-        return monto
-
     @app.post("/api/negocio/pagos/{pago_id}/clabe")
-    def ver_clabe(pago_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+    def ver_clabe(pago_id: int, datos: ClabeEntrada | None = None, cuenta: Cuenta = Depends(negocio_dep),
+                  db=Depends(db_dep)):
         """Muestra la CLABE completa solo para hacer una devolución manual por SPEI."""
         pago = pago_de(db, pago_id, cuenta)
-        monto = por_devolver_de(pago)
+        monto = pago.por_devolver or (pago.devolvible if datos and datos.devolver_aplicado else CERO)
+        if monto <= 0:
+            raise NoAplica("Ese pago no tiene nada por devolver")
         if not pago.clabe_cifrada:
             raise HTTPException(404, "No hay CLABE guardada para ese pago")
-        datos = {"clabe": estado.cifrador.descifrar_texto(pago.clabe_cifrada), "monto": str(monto)}
+        respuesta = {"clabe": estado.cifrador.descifrar_texto(pago.clabe_cifrada), "monto": f"{monto:.2f}"}
         anotar(db, cuenta, "CLABE consultada", f"pago {pago_id}")
         db.commit()
-        return datos
+        return respuesta
 
-    @app.post("/api/negocio/pagos/{pago_id}/devuelto")
-    def marcar_devuelto(pago_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
-        pago = pago_de(db, pago_id, cuenta)
-        por_devolver_de(pago)
-        pago.devuelto, pago.clabe_cifrada = True, None
-        anotar(db, cuenta, "pago devuelto", f"pago {pago_id}")
+    @app.post("/api/negocio/pagos/{pago_id}/devoluciones")
+    def devolver(pago_id: int, datos: DevolucionEntrada, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        """Anota una devolución que el negocio ya hizo desde su banco. Aquí no se mueve dinero."""
+        monto = _monto(datos.monto)
+        registrar_devolucion(db, pago_de(db, pago_id, cuenta), monto, datos.clave_rastreo)
+        anotar(db, cuenta, "pago devuelto", f"pago {pago_id} por ${monto:,.2f}")
+        db.commit()
+        return {"ok": True}
+
+    @app.post("/api/negocio/devoluciones/{devolucion_id}/deshacer")
+    def deshacer(devolucion_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        d = db.get(Devolucion, devolucion_id)
+        if not d or not es_de(d.pago.cobro.etapa.pedido, cuenta):
+            raise HTTPException(404, "devolución no existe")
+        objeto = f"pago {d.pago_id} por ${d.monto:,.2f}"
+        deshacer_devolucion(db, d)
+        anotar(db, cuenta, "devolución deshecha", objeto)
         db.commit()
         return {"ok": True}
 

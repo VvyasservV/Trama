@@ -48,6 +48,7 @@ def cfg(tmp_path, url_db):
         fernet_key=Fernet.generate_key().decode(),
         permitir_simulador=True,  # las pruebas también corren en Postgres
         negocio_token="clave-del-taller",
+        negocio_rfc="EKU9003173C9",  # el emisor de las facturas de prueba
         codigo_jurado="JURADO2026",
         frontend_dist=tmp_path / "no-hay-frontend",
     )

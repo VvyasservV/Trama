@@ -30,6 +30,7 @@ from .errores import LimiteError, TramaError
 from .limites import HORA, clave_limite, contar
 from .pey import ClientePey, PeyError
 from .storage import Cifrador
+from .textos import limpiar_texto
 
 log = logging.getLogger("trama.pagos")
 
@@ -96,7 +97,7 @@ def habilitar_etapa(db: Session, pedido: Pedido, orden: int, nota: str = "") -> 
     if any(e.estado != "pagada" for e in pedido.etapas if e.orden < orden):
         raise TramaError("Primero deben estar pagadas las etapas anteriores")
     etapa.estado, etapa.habilitada = "por_cobrar", ahora()
-    texto = f"Listo para cobrar: {etapa.nombre} por {pesos(etapa.monto)}."
+    texto = f"Listo para cobrar: {etapa.nombre} por {pesos(etapa.restante)}."
     if nota.strip():
         texto += f" Nota del negocio: {nota.strip()[:300]}"
     db.add(Avance(pedido=pedido, tipo="etapa", texto=texto))
@@ -342,7 +343,7 @@ def _apartar_sin_asignar(db: Session, cifrador: Cifrador, tx: dict, negocio_id: 
     """Guarda un pago confirmado que no es de ningún cobro. Regresa False si ya estaba guardado."""
     if db.scalar(select(PagoSinAsignar.id).where(PagoSinAsignar.transaction_id == tx["id"])):
         return False
-    db.add(PagoSinAsignar(negocio_id=negocio_id, concepto=str(tx.get("description") or "")[:120],
+    db.add(PagoSinAsignar(negocio_id=negocio_id, concepto=limpiar_texto(str(tx.get("description") or ""))[:120],
                           **_datos_del_pago(cifrador, tx)))
     try:
         db.commit()

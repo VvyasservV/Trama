@@ -9,25 +9,46 @@ from __future__ import annotations
 from zoneinfo import ZoneInfo
 
 from .cfdi.parser import Cfdi
-from .db import CERO, Pedido
+from .db import Pago, Pedido
+from .errores import TramaError
 
 CDMX = ZoneInfo("America/Mexico_City")
 # CoDi es una transferencia electrónica; confírmalo con tu contador
 FORMA_PAGO_CODI = "03"
 
 
-def revisar_factura(cfdi: Cfdi, pedido: Pedido) -> list[str]:
-    """Advertencias al ligar una factura a un pedido (no bloquean)."""
-    avisos = []
+def revisar_factura(cfdi: Cfdi, pedido: Pedido, rfc: str) -> list[str]:
+    """Rechaza una factura con la que no se puede calcular nada y regresa avisos de lo que conviene revisar."""
     if cfdi.tipo != "I":
-        avisos.append(f"El CFDI es de tipo {cfdi.tipo_nombre}, no de ingreso.")
+        raise TramaError(f"El CFDI es de tipo {cfdi.tipo_nombre}. Sube la factura de ingreso del pedido.")
+    if cfdi.moneda not in ("MXN", ""):
+        raise TramaError(f"La factura está en {cfdi.moneda} y los cobros CoDi son en pesos.")
+    avisos = []
+    if rfc and cfdi.emisor_rfc != rfc:
+        raise TramaError(f"La factura la emitió {cfdi.emisor_rfc or 'otro RFC'} y el RFC de tu negocio es {rfc}.")
+    if not rfc and not pedido.demo:
+        avisos.append("Guarda el RFC de tu negocio para comprobar que las facturas sean tuyas.")
     if cfdi.metodo_pago != "PPD":
         avisos.append(f"La factura es {cfdi.metodo_pago or 'sin método de pago'}: el complemento de pago solo aplica a PPD.")
-    if cfdi.moneda not in ("MXN", ""):
-        avisos.append(f"La factura está en {cfdi.moneda}; los cobros CoDi son en pesos.")
+    if any(cfdi.fecha[:10] > p.pagado.astimezone(CDMX).strftime("%Y-%m-%d") for p in _pagos_aplicados(pedido)):
+        avisos.append("La factura es posterior a un pago que ya recibiste. Pregunta a tu contador si a ese pago le "
+                      "corresponde un complemento.")
     if cfdi.total != pedido.total:
         avisos.append(f"El total de la factura (${cfdi.total:,.2f}) no coincide con el del pedido (${pedido.total:,.2f}).")
     return avisos
+
+
+def _pagos_aplicados(pedido: Pedido) -> list[Pago]:
+    return sorted((p for e in pedido.etapas for c in e.cobros for p in c.pagos if p.neto > 0),
+                  key=lambda p: (p.pagado, p.id))
+
+
+def avisos_de_la_factura(pedido: Pedido) -> list[str]:
+    """Lo que hay que revisar de un pedido que ya tiene factura."""
+    if pedido.factura and any(p.devuelto_total > p.sobrante for e in pedido.etapas for c in e.cobros for p in c.pagos):
+        return ["Este pedido tiene devoluciones y aquí solo aparece lo que no se devolvió. Si ya emitiste el "
+                "complemento de un pago devuelto, pregunta a tu contador cómo corregirlo."]
+    return []
 
 
 def complementos(pedido: Pedido) -> list[dict]:
@@ -38,14 +59,10 @@ def complementos(pedido: Pedido) -> list[dict]:
     filas = []
     saldo = f.total
     parcialidad = 0
-    pagos = sorted(
-        (p for e in pedido.etapas for c in e.cobros for p in c.pagos if not p.extra),
-        key=lambda p: (p.pagado, p.id),
-    )
-    for p in pagos:
+    for p in _pagos_aplicados(pedido):
         etapa = p.cobro.etapa
         # En la demo el pago de $1 representa la etapa completa
-        importe = etapa.monto if pedido.demo else p.monto - (p.excedente or CERO)
+        importe = etapa.monto if pedido.demo else p.neto
         importe = min(importe, saldo)
         if importe <= 0:
             continue

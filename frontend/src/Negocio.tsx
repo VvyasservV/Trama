@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  almacen, api, fechaCorta, pesos, type Config, type CuentaNegocio, type Pedido, type ResumenPedido,
+  almacen, api, fechaCorta, pesos, type Config, type CuentaNegocio, type PagoAdmin, type Pedido, type ResumenPedido,
 } from "./api";
+import Devolver from "./Devolver";
 import { NOMBRES_GIROS } from "./Inicio";
 
 const CLAVE = "trama_negocio";
@@ -185,9 +186,11 @@ function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegoci
           <dt>Nombre</dt><dd>{cuenta.nombre}</dd>
           {cuenta.giro && <><dt>Vende</dt><dd>{cuenta.giro}</dd></>}
           {cuenta.correo && <><dt>Correo</dt><dd>{cuenta.correo}</dd></>}
+          {cuenta.rfc && <><dt>RFC</dt><dd>{cuenta.rfc}</dd></>}
           <dt>Llave de pey</dt><dd>{cuenta.llave_lista ? "Guardada (cifrada)" : "Sin llave: no puedes cobrar todavía"}</dd>
           <dt>Webhook</dt><dd>{cuenta.webhook_listo ? "Conectado" : "Pendiente"}</dd>
         </dl>
+        {!cuenta.principal && <Rfc token={token} actual={cuenta.rfc} cambio={() => cambio()} />}
       </section>
       <section className="tarjeta">
         <h2>Conecta tu webhook</h2>
@@ -239,6 +242,32 @@ function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegoci
       )}
       <Actividad token={token} />
     </div>
+  );
+}
+
+function Rfc({ token, actual, cambio }: { token: string; actual: string; cambio: () => Promise<void> }) {
+  const [rfc, setRfc] = useState(actual);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <form onSubmit={async (e) => {
+      e.preventDefault();
+      setError(null);
+      try {
+        await api.neg.put("cuenta/rfc", token, { rfc });
+        await cambio();
+      } catch (err) {
+        setError((err as Error).message);
+      }
+    }}>
+      <div className="fila-formulario">
+        <label className="campo">RFC con el que facturas
+          <input value={rfc} onChange={(e) => setRfc(e.target.value.toUpperCase())} required maxLength={13} autoComplete="off" spellCheck={false} />
+        </label>
+        <button className="boton-secundario" disabled={rfc === actual}>Guardar RFC</button>
+      </div>
+      <p className="letra-chica">Sirve para comprobar que las facturas que subes son tuyas.</p>
+      {error && <p className="texto-error" role="alert">{error}</p>}
+    </form>
   );
 }
 
@@ -535,7 +564,7 @@ function Detalle({ token, id, volver }: { token: string; id: number; volver: () 
               setNota("");
               return r;
             })}>
-              Solicitar pago de “{siguiente.nombre}” ({pesos(siguiente.monto)})
+              Solicitar pago de “{siguiente.nombre}” ({pesos(siguiente.restante)})
             </button>
           </div>
         )}
@@ -557,7 +586,9 @@ function Detalle({ token, id, volver }: { token: string; id: number; volver: () 
           if (f) accion(() => api.neg.subir<{ pedido: Pedido; avisos: string[] }>(`pedidos/${p.id}/factura`, token, f));
         }} />
         <button className="boton-secundario" onClick={() => archivo.current?.click()}>{p.factura ? "Cambiar factura" : "Subir XML de la factura"}</button>
-        {avisos.length > 0 && <ul className="avisos">{avisos.map((a) => <li key={a}>{a}</li>)}</ul>}
+        {[...avisos, ...(p.avisos_factura ?? [])].length > 0 && (
+          <ul className="avisos">{[...avisos, ...(p.avisos_factura ?? [])].map((a) => <li key={a}>{a}</li>)}</ul>
+        )}
         {p.complementos && p.complementos.length > 0 && (
           <>
             <table className="tabla">
@@ -588,9 +619,16 @@ function Detalle({ token, id, volver }: { token: string; id: number; volver: () 
         <ul className="historial">
           {p.avances.map((a, i) => <li key={i} className={`av-${a.tipo}`}><span className="historial-fecha">{fechaCorta(a.fecha)}</span><span>{a.texto}</span></li>)}
         </ul>
-        {!p.cancelado && Number(p.cobrado) === 0 && (
-          <button className="enlace peligro" onClick={() => accion(() => api.neg.post<Pedido>(`pedidos/${p.id}/cancelar`, token))}>Cancelar pedido</button>
-        )}
+        {!p.cancelado && (Number(p.cobrado) === 0 ? (
+          <button className="enlace peligro" onClick={() => {
+            const factura = p.factura ? "\n\nTiene factura: pregunta a tu contador si hay que cancelarla o emitir una nota de crédito." : "";
+            if (window.confirm(`¿Cancelar el pedido ${p.folio} de ${p.cliente}? No se puede deshacer.${factura}`)) {
+              accion(() => api.neg.post<Pedido>(`pedidos/${p.id}/cancelar`, token));
+            }
+          }}>Cancelar pedido</button>
+        ) : (
+          <p className="letra-chica">Para cancelar este pedido, primero registra en Pagos la devolución de lo cobrado.</p>
+        ))}
       </section>
       {mensaje && <p className="texto-aviso" role="status">{mensaje}</p>}
     </div>
@@ -665,11 +703,6 @@ function Metricas({ token }: { token: string }) {
   );
 }
 
-interface PagoAdmin {
-  id: number; folio: string; etapa: string; monto: string; pagado: string; extra: boolean; motivo: string | null;
-  por_devolver: string; devuelto: boolean; clabe: string | null; clabe_disponible: boolean; clave_rastreo: string | null;
-}
-
 interface PagoSinAsignar {
   id: number; monto: string; moneda: string; concepto: string; pagado: string;
   clabe: string | null; clabe_disponible: boolean; clave_rastreo: string | null;
@@ -702,7 +735,11 @@ function SinAsignar({ token }: { token: string }) {
                 {p.clabe_disponible && !clabe[p.id] && (
                   <button className="enlace" onClick={async () => { const r = await api.neg.post<{ clabe: string }>(`pagos-sin-asignar/${p.id}/clabe`, token); setClabe((c) => ({ ...c, [p.id]: r.clabe })); }}>ver CLABE</button>
                 )}
-                <button className="enlace" onClick={async () => { await api.neg.post(`pagos-sin-asignar/${p.id}/resuelto`, token); cargar(); }}>marcar revisado</button>
+                <button className="enlace" onClick={async () => {
+                  if (!window.confirm(`¿Ya sabes de qué es este pago de ${p.monto} ${p.moneda}? Se quita de la lista y se borra su CLABE.`)) return;
+                  await api.neg.post(`pagos-sin-asignar/${p.id}/resuelto`, token);
+                  cargar();
+                }}>marcar revisado</button>
               </td>
             </tr>
           ))}
@@ -714,40 +751,62 @@ function SinAsignar({ token }: { token: string }) {
 
 function Pagos({ token }: { token: string }) {
   const [pagos, setPagos] = useState<PagoAdmin[]>([]);
-  const [clabe, setClabe] = useState<Record<number, string>>({});
+  const [devolviendo, setDevolviendo] = useState<PagoAdmin | null>(null);
+  const [mensaje, setMensaje] = useState<string | null>(null);
   const cargar = useCallback(() => api.neg.get<PagoAdmin[]>("pagos", token).then(setPagos), [token]);
   useEffect(() => { cargar(); }, [cargar]);
+  const deshacer = async (id: number, monto: string) => {
+    if (!window.confirm(`¿Anular el registro de la devolución de ${pesos(monto)}? Hazlo solo si no devolviste ese dinero.`)) return;
+    try {
+      await api.neg.post(`devoluciones/${id}/deshacer`, token);
+      setMensaje("Registro anulado");
+    } catch (e) {
+      setMensaje((e as Error).message);
+    }
+    cargar();
+  };
   return (
     <section className="tarjeta">
       <h2>Pagos recibidos</h2>
       <p className="letra-chica">
         pey no puede revertir un pago CoDi: las devoluciones se hacen por SPEI desde tu banco a la CLABE de quien pagó.
-        La CLABE se guarda cifrada y se borra al marcar la devolución o a los 30 días.
+        La CLABE se guarda cifrada y se borra un día después de completar la devolución o a los 30 días del pago.
       </p>
+      {mensaje && <p className="texto-aviso" role="status">{mensaje}</p>}
       <table className="tabla">
-        <thead><tr><th>Fecha</th><th>Pedido</th><th>Monto</th><th>Tipo</th><th>Rastreo</th><th>CLABE</th><th /></tr></thead>
+        <thead><tr><th>Fecha</th><th>Pedido</th><th>Monto</th><th>Devolución</th><th>Rastreo</th><th>CLABE</th><th /></tr></thead>
         <tbody>
-          {pagos.map((p) => {
-            const devolver = Number(p.por_devolver) > 0;
-            return (
-              <tr key={p.id}>
-                <td>{p.pagado.replace("T", " ").slice(0, 16)}</td>
-                <td>{p.folio} · {p.etapa}</td>
-                <td>{pesos(p.monto)}</td>
-                <td title={p.motivo ?? ""}>{devolver ? `${p.devuelto ? "devuelto" : "devolver"} ${pesos(p.por_devolver)}` : "aplicado"}</td>
-                <td className="mono">{p.clave_rastreo ?? "—"}</td>
-                <td className="mono">{clabe[p.id] ?? p.clabe ?? "—"}</td>
-                <td>
-                  {p.clabe_disponible && !clabe[p.id] && devolver && (
-                    <button className="enlace" onClick={async () => { const r = await api.neg.post<{ clabe: string }>(`pagos/${p.id}/clabe`, token); setClabe((c) => ({ ...c, [p.id]: r.clabe })); }}>ver CLABE</button>
-                  )}
-                  {devolver && !p.devuelto && <button className="enlace" onClick={async () => { await api.neg.post(`pagos/${p.id}/devuelto`, token); cargar(); }}>marcar devuelto</button>}
-                </td>
-              </tr>
-            );
-          })}
+          {pagos.map((p) => (
+            <tr key={p.id}>
+              <td>{p.pagado.replace("T", " ").slice(0, 16)}</td>
+              <td>{p.folio} · {p.etapa}</td>
+              <td>{pesos(p.monto)}</td>
+              <td>
+                {Number(p.por_devolver) > 0 && <div className="texto-error" title={p.motivo ?? ""}>Falta devolver {pesos(p.por_devolver)}</div>}
+                {p.devoluciones.map((d) => (
+                  <div key={d.id}>
+                    Devuelto {pesos(d.monto)}{d.clave_rastreo && <> · <span className="mono">{d.clave_rastreo}</span></>}
+                    {d.se_puede_deshacer && <>{" "}<button className="enlace" onClick={() => deshacer(d.id, d.monto)}>deshacer</button></>}
+                  </div>
+                ))}
+                {Number(p.por_devolver) === 0 && p.devoluciones.length === 0 && "—"}
+              </td>
+              <td className="mono">{p.clave_rastreo ?? "—"}</td>
+              <td className="mono">{p.clabe ?? "—"}</td>
+              <td>{Number(p.devolvible) > 0 && <button className="enlace" onClick={() => { setMensaje(null); setDevolviendo(p); }}>devolver…</button>}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
+      {devolviendo && (
+        <Devolver key={devolviendo.id} token={token} pago={devolviendo} cerrar={(registrada) => {
+          setDevolviendo(null);
+          if (registrada) {
+            setMensaje("Devolución registrada. Tienes 24 horas para deshacerla.");
+            cargar();
+          }
+        }} />
+      )}
     </section>
   );
 }

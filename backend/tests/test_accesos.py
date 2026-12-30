@@ -292,8 +292,7 @@ def test_clabe_solo_si_hay_algo_por_devolver(client, app):
     p = nuevo_pedido(client)
     pagar(client, app, cobrar(client, p["token"], 1)["id"])
     [pago] = client.get("/api/negocio/pagos", headers=NEG).json()
-    for accion in ("clabe", "devuelto"):
-        assert client.post(f"/api/negocio/pagos/{pago['id']}/{accion}", headers=NEG).status_code == 409
+    assert client.post(f"/api/negocio/pagos/{pago['id']}/clabe", headers=NEG).status_code == 409
     assert client.get("/api/negocio/pagos", headers=NEG).json()[0]["clabe_disponible"]
     assert acciones(client) == []
 
@@ -304,7 +303,7 @@ def test_auditoria_de_devoluciones_y_cancelaciones(client, app):
     [pago] = client.get("/api/negocio/pagos", headers=NEG).json()
     ruta = f"/api/negocio/pagos/{pago['id']}"
     assert client.post(f"{ruta}/clabe", headers=NEG).status_code == 200
-    assert client.post(f"{ruta}/devuelto", headers=NEG).status_code == 200
+    assert client.post(f"{ruta}/devoluciones", json={"monto": "100"}, headers=NEG).status_code == 200
     client.post(f"/api/negocio/pedidos/{nuevo_pedido(client)['id']}/cancelar", headers=NEG)
     assert acciones(client) == ["pedido cancelado", "pago devuelto", "CLABE consultada"]
     assert acciones(client, registrar(client)) == []  # cada negocio ve lo suyo

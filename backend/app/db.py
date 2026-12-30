@@ -8,7 +8,7 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, create_engine, text,
+    Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, create_engine, text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 from sqlalchemy.types import TypeDecorator
@@ -52,6 +52,8 @@ class Negocio(Base):
     # Llave de pey y secreto del webhook, cifrados con FERNET_KEY
     pey_api_key_cifrada: Mapped[str] = mapped_column(Text, default="")
     webhook_secreto_cifrado: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Para comprobar que las facturas que sube son suyas. Vacío = todavía no lo guarda
+    rfc: Mapped[str] = mapped_column(String(13), default="", server_default="")
     creado: Mapped[datetime] = mapped_column(UTCDateTime, default=ahora)
 
 
@@ -107,7 +109,7 @@ class Avance(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"), index=True)
     fecha: Mapped[datetime] = mapped_column(UTCDateTime, default=ahora)
-    tipo: Mapped[str] = mapped_column(String(20))  # pago | nota | etapa | creado
+    tipo: Mapped[str] = mapped_column(String(20))  # pago | nota | etapa | creado | devolucion
     texto: Mapped[str] = mapped_column(Text)
     pedido: Mapped[Pedido] = relationship(back_populates="avances")
 
@@ -184,6 +186,45 @@ class Pago(Base):
     clabe_ultimos4: Mapped[str | None] = mapped_column(String(4), nullable=True)
     clave_rastreo: Mapped[str | None] = mapped_column(String(64), nullable=True)
     cobro: Mapped[Cobro] = relationship(back_populates="pagos")
+    devoluciones: Mapped[list["Devolucion"]] = relationship(
+        back_populates="pago", order_by="Devolucion.id", cascade="all, delete-orphan", lazy="selectin")
+
+    @property
+    def sobrante(self) -> Decimal:
+        """Lo que no se aplicó a la etapa y hay que devolver."""
+        return self.monto if self.extra else (self.excedente or CERO)
+
+    @property
+    def devuelto_total(self) -> Decimal:
+        return sum((d.monto for d in self.devoluciones), CERO)
+
+    @property
+    def por_devolver(self) -> Decimal:
+        return max(CERO, self.sobrante - self.devuelto_total)
+
+    @property
+    def devolvible(self) -> Decimal:
+        return self.monto - self.devuelto_total
+
+    @property
+    def neto(self) -> Decimal:
+        """Lo aplicado a la etapa que no se ha devuelto. Una devolución cubre primero lo que sobró."""
+        if self.extra:
+            return CERO
+        return self.monto - self.sobrante - max(CERO, self.devuelto_total - self.sobrante)
+
+
+class Devolucion(Base):
+    """Dinero que el negocio regresó por su cuenta. Sin fecha = se marcó antes de que se guardara."""
+    __tablename__ = "devoluciones"
+    # Dos clics o dos pestañas no cuentan doble
+    __table_args__ = (UniqueConstraint("pago_id", "clave_rastreo", name="uq_devolucion_por_clave"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    pago_id: Mapped[int] = mapped_column(ForeignKey("pagos.id"), index=True)
+    monto: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    clave_rastreo: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    fecha: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    pago: Mapped[Pago] = relationship(back_populates="devoluciones")
 
 
 class PagoSinAsignar(Base):

@@ -61,6 +61,7 @@ export interface Pedido {
     total: string; receptor_rfc: string; receptor_nombre: string;
   } | null;
   complementos?: Complemento[];
+  avisos_factura?: string[];
 }
 
 export interface ResumenPedido {
@@ -86,11 +87,19 @@ export interface Config {
   expiracion_seg: number;
 }
 
+export interface PagoAdmin {
+  id: number; folio: string; etapa: string; cliente: string; monto: string; pagado: string; extra: boolean;
+  motivo: string | null; por_devolver: string; devolvible: string; devuelto: string;
+  devoluciones: { id: number; monto: string; clave_rastreo: string | null; fecha: string | null; se_puede_deshacer: boolean }[];
+  clabe: string | null; clabe_disponible: boolean; clave_rastreo: string | null;
+}
+
 export interface CuentaNegocio {
   nombre: string;
   principal: boolean;
   giro: string;
   correo: string | null;
+  rfc: string;
   webhook_ruta: string;
   webhook_listo: boolean;
   llave_lista: boolean;

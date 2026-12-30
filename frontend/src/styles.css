@@ -728,6 +728,13 @@ html { scrollbar-color: #3a322c #110e0c; }
   background: var(--fondo-hundido); border-radius: var(--radio-chico);
 }
 .url-webhook code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.85rem; }
+.dialogo {
+  border: 1px solid var(--borde); border-radius: var(--radio); background: var(--blanco); color: inherit;
+  padding: 1.4rem; width: min(30rem, calc(100vw - 2rem)); box-shadow: var(--sombra-3);
+}
+.dialogo::backdrop { background: rgb(59 42 32 / 0.45); }
+.dialogo h2 { margin-top: 0; }
+.dialogo-botones { display: flex; gap: 0.75rem; justify-content: flex-end; flex-wrap: wrap; }
 .fila-formulario { display: flex; gap: 0.75rem; align-items: end; flex-wrap: wrap; }
 .fila-formulario .campo { flex: 1 1 220px; margin: 0; }
 
