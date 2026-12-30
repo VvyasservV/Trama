@@ -90,3 +90,15 @@ def test_dos_procesos_que_arrancan_a_la_vez(url_db):
     with ThreadPoolExecutor(4) as hilos:
         motores = list(hilos.map(lambda _: crear_motor(url_db)[0], range(4)))
     assert diferencias(motores[0]) == []
+
+
+def test_dos_cobros_vivos_de_una_base_previa_dejan_vivo_el_ultimo(url_db):
+    motor = base_previa(url_db)
+    ejecutar(motor, ANTES)
+    ejecutar(motor, """
+        INSERT INTO cobros (id, etapa_id, metodo, pey_id, monto, estado, creado, expira, num_ref) VALUES
+          (2, 1, 'qr', 'idc-2', 4000, 'pendiente', '2026-12-01 11:00:00', '2026-12-01 11:10:00', '2'),
+          (3, 1, 'push', 'tx-3', 4000, 'pendiente', '2026-12-01 11:01:00', '2026-12-01 11:11:00', '3')""")
+    migrar(motor)
+    with motor.connect() as con:
+        assert list(con.scalars(text("SELECT estado FROM cobros ORDER BY id"))) == ["pagado", "reemplazado", "pendiente"]

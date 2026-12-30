@@ -1,5 +1,6 @@
 """El cliente real arma las peticiones como pide la API de pey."""
 import json
+from datetime import datetime, timezone
 from decimal import Decimal
 
 import httpx
@@ -63,3 +64,51 @@ async def test_transacciones_qr_acepta_lista_paginada():
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+def paginado(paginas):
+    """Responde cada página según el nextToken que recibe."""
+    def responder(req):
+        n = int(req.url.params.get("nextToken", 0))
+        return httpx.Response(200, json={"items": paginas[n], "nextToken": str(n + 1) if n + 1 < len(paginas) else None})
+    return responder
+
+
+@pytest.mark.anyio
+async def test_conciliar_lee_todas_las_paginas_de_un_qr():
+    c = cliente_con(paginado([[{"id": "a"}], [{"id": "b"}], [{"id": "c"}]]), [])
+    assert [t["id"] for t in await c.transacciones_qr("abc")] == ["a", "b", "c"]
+
+
+@pytest.mark.anyio
+async def test_conciliar_deja_de_leer_al_pasar_la_fecha():
+    reqs = []
+    c = cliente_con(paginado([[{"id": "a", "dateCreated": 300}], [{"id": "b", "dateCreated": 200},
+                               {"id": "c", "dateCreated": 50}], [{"id": "d", "dateCreated": 10}]]), reqs)
+    txs = await c.transacciones_desde(datetime.fromtimestamp(100, tz=timezone.utc))
+    assert [t["id"] for t in txs] == ["a", "b"]
+    assert len(reqs) == 2 and reqs[0].url.path == "/transaction/api-key"
+
+
+@pytest.mark.anyio
+async def test_caido_reintenta_las_consultas_pero_no_la_creacion_de_cobros(monkeypatch):
+    monkeypatch.setattr("app.pey.ESPERA_REINTENTO_SEG", 0)
+
+    def sin_red(req):
+        raise httpx.ConnectError("sin red")
+    for llamada, intentos in ((lambda c: c.transaccion("t"), 3), (lambda c: c.crear_qr(Decimal(1), "x", "1", 600, {}), 1)):
+        reqs = []
+        c = cliente_con(sin_red, reqs)
+        with pytest.raises(PeyError) as e:
+            await llamada(c)
+        assert e.value.tipo == "NETWORK" and len(reqs) == intentos
+
+
+@pytest.mark.anyio
+async def test_caido_no_repite_una_consulta_que_agoto_el_tiempo():
+    def lento(req):
+        raise httpx.ReadTimeout("tardó")
+    reqs = []
+    with pytest.raises(PeyError):
+        await cliente_con(lento, reqs).transaccion("t")
+    assert len(reqs) == 1

@@ -36,7 +36,7 @@ export default function Cliente({ token, config }: { token: string; config: Conf
   }, [cargar]);
 
   // Mientras haya un cobro esperando pago, preguntamos cada 3 s
-  const esperando = pedido?.etapas.some((e) => e.cobro?.estado === "pendiente") ?? false;
+  const esperando = pedido?.etapas.some((e) => e.cobro?.estado === "pendiente" || e.cobro?.estado === "creando") ?? false;
   useEffect(() => {
     if (!esperando) return;
     const t = setInterval(cargar, 3000);
@@ -178,6 +178,7 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ahora, setAhora] = useState(Date.now());
+  const [cambiando, setCambiando] = useState(false);
   const cobro = etapa.cobro?.estado === "pendiente" ? etapa.cobro : null;
 
   useEffect(() => {
@@ -185,6 +186,10 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
     const t = setInterval(() => setAhora(Date.now()), 1000);
     return () => clearInterval(t);
   }, [cobro]);
+
+  useEffect(() => {
+    setCambiando(false);
+  }, [cobro?.id]);
 
   const restante = cobro ? new Date(cobro.expira).getTime() - ahora : 0;
   const vigencia = cobro ? new Date(cobro.expira).getTime() - new Date(cobro.creado).getTime() : 0;
@@ -197,9 +202,10 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
     setError(null);
     setCargando(true);
     try {
-      onCambio(await api.cobrar(pedido.token, etapa.orden, metodo, metodo === "push" ? telefono : null));
+      onCambio(await api.cobrar(pedido.token, etapa.orden, metodo, metodo === "push" ? telefono : null, cambiando));
     } catch (e) {
       setError((e as Error).message);
+      await recargar(); // el cobro anterior pudo cambiar aunque el nuevo no se haya creado
     } finally {
       setCargando(false);
     }
@@ -207,7 +213,11 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
 
   const enPartes = !pedido.demo && Number(etapa.a_cobrar) < Number(etapa.restante);
 
-  if (cobro) {
+  if (etapa.cobro?.estado === "creando" && !cargando) {
+    return <p className="nota" role="status">Generando tu cobro…</p>;
+  }
+
+  if (cobro && !cambiando) {
     return (
       <div className="cobro" aria-live="polite">
         <h3>Paga <strong>{pesos(cobro.monto)}</strong> desde tu banco</h3>
@@ -223,7 +233,7 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
             <p className="instruccion">Abre la app de tu banco, entra a <strong>CoDi</strong> o “Pagar con QR” y escanea.</p>
           </>
         ) : (
-          <p className="instruccion">Te enviamos una solicitud de cobro CoDi. Ábrela en la app de tu banco y autoriza el pago.</p>
+          <p className="instruccion">Te enviamos una solicitud de cobro CoDi{cobro.telefono ? <> al celular que termina en <strong>{cobro.telefono}</strong></> : null}. Ábrela en la app de tu banco y autoriza el pago.</p>
         )}
         <div className="esperando">
           <div className="esperando-fila">
@@ -236,12 +246,21 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
             Simular pago (solo modo simulado)
           </button>
         )}
+        <button className="enlace" onClick={() => { setError(null); setMetodo(cobro.metodo); setCambiando(true); }}>
+          Cambiar número o forma de pago
+        </button>
       </div>
     );
   }
 
   return (
     <div className="opciones-pago">
+      {cambiando && (
+        <p className="nota">
+          Vas a generar otro cobro. El anterior deja de mostrarse aquí: paga solo el nuevo.{" "}
+          <button className="enlace" onClick={() => setCambiando(false)}>Volver al cobro actual</button>
+        </p>
+      )}
       {enPartes && (
         <p className="nota">
           Esta etapa se paga en partes de hasta {pesos(config.limite_cobro)} por el límite de CoDi de algunos bancos.

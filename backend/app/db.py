@@ -8,7 +8,7 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, create_engine, text,
+    Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, create_engine, text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 from sqlalchemy.types import TypeDecorator
@@ -130,22 +130,41 @@ class Factura(Base):
 
 
 class Cobro(Base):
+    """Estados:
+    - creando: se guardó antes de pedirlo a pey; `expira` es el plazo para que conteste.
+    - pendiente: el cliente ya lo puede pagar.
+    - pagado
+    - expirado, reemplazado, sin_respuesta: ya no se muestran, pero un pago tardío se registra igual.
+    - fallido: pey lo rechazó y no existe.
+    """
     __tablename__ = "cobros"
+    __table_args__ = (
+        Index("uq_cobro_vivo_por_etapa", "etapa_id", unique=True,
+              postgresql_where=text("estado IN ('creando', 'pendiente')"),
+              sqlite_where=text("estado IN ('creando', 'pendiente')")),
+    )
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     etapa_id: Mapped[int] = mapped_column(ForeignKey("etapas.id"), index=True)
     metodo: Mapped[str] = mapped_column(String(10))  # qr | push
-    # IDC del QR o transactionId del push
-    pey_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    # IDC del QR o transactionId del push. Vacío hasta que pey contesta
+    pey_id: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
+    # Identificador propio que viaja en metadata: permite reconocer el pago aunque la respuesta de pey se pierda
+    referencia: Mapped[str | None] = mapped_column(String(32), unique=True, index=True, nullable=True)
     monto: Mapped[Decimal] = mapped_column(Numeric(12, 2))
-    estado: Mapped[str] = mapped_column(String(20), default="pendiente")  # pendiente | pagado | expirado
+    estado: Mapped[str] = mapped_column(String(20), default="pendiente")
     creado: Mapped[datetime] = mapped_column(UTCDateTime, default=ahora)
     expira: Mapped[datetime] = mapped_column(UTCDateTime)
     pagado: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     qr_string: Mapped[str | None] = mapped_column(Text, nullable=True)
     qr_image: Mapped[str | None] = mapped_column(Text, nullable=True)
     num_ref: Mapped[str] = mapped_column(String(7))
+    telefono_ultimos4: Mapped[str | None] = mapped_column(String(4), nullable=True)
     etapa: Mapped[Etapa] = relationship(back_populates="cobros")
     pagos: Mapped[list["Pago"]] = relationship(back_populates="cobro")
+
+    @property
+    def vigente(self) -> bool:
+        return self.estado in ("creando", "pendiente") and self.expira > ahora()
 
 
 class Pago(Base):
@@ -165,6 +184,22 @@ class Pago(Base):
     clabe_ultimos4: Mapped[str | None] = mapped_column(String(4), nullable=True)
     clave_rastreo: Mapped[str | None] = mapped_column(String(64), nullable=True)
     cobro: Mapped[Cobro] = relationship(back_populates="pagos")
+
+
+class PagoSinAsignar(Base):
+    """Pago que entró con la llave del negocio y no corresponde a ningún cobro de Trama."""
+    __tablename__ = "pagos_sin_asignar"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    transaction_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    negocio_id: Mapped[int | None] = mapped_column(ForeignKey("negocios.id"), nullable=True, index=True)
+    monto: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    moneda: Mapped[str] = mapped_column(String(8))
+    pagado: Mapped[datetime] = mapped_column(UTCDateTime)
+    concepto: Mapped[str] = mapped_column(String(120), default="")
+    clabe_cifrada: Mapped[str | None] = mapped_column(Text, nullable=True)
+    clabe_ultimos4: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    clave_rastreo: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    resuelto: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class EventoWebhook(Base):

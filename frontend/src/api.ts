@@ -1,13 +1,14 @@
 export interface Cobro {
   id: number;
   metodo: "qr" | "push";
-  estado: "pendiente" | "pagado" | "expirado";
+  estado: "creando" | "pendiente" | "pagado" | "expirado" | "reemplazado" | "sin_respuesta" | "fallido";
   monto: string;
   creado: string;
   expira: string;
   pagado: string | null;
   qr_string: string | null;
   qr_image: string | null;
+  telefono: string | null; // últimos 4 dígitos
 }
 
 export interface Etapa {
@@ -136,8 +137,8 @@ export const api = {
   config: () => pedir<Config>("/api/config"),
   // Cliente (público)
   pedido: (token: string) => pedir<Pedido>(`/api/p/${token}`),
-  cobrar: (token: string, orden: number, metodo: "qr" | "push", telefono: string | null) =>
-    pedir<Pedido>(`/api/p/${token}/etapas/${orden}/cobro`, json("POST", { metodo, telefono })),
+  cobrar: (token: string, orden: number, metodo: "qr" | "push", telefono: string | null, reemplazar = false) =>
+    pedir<Pedido>(`/api/p/${token}/etapas/${orden}/cobro`, json("POST", { metodo, telefono, reemplazar })),
   demo: (codigo: string) => pedir<{ token: string; folio: string }>("/api/demo", json("POST", { codigo })),
   demoAvanzar: (token: string) => pedir<Pedido>(`/api/p/${token}/demo/avanzar`, { method: "POST" }),
   simularPago: (cobroId: number) => pedir<{ ok: boolean }>(`/api/simulador/pagar/${cobroId}`, { method: "POST" }),

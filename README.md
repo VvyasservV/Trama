@@ -103,6 +103,17 @@ uv pip compile --universal --python-version 3.12 --generate-hashes requirements.
 uv pip compile --universal --python-version 3.12 --generate-hashes requirements-dev.in -o requirements-dev.txt
 ```
 
+## Pagos que no llegan por webhook
+
+Al arrancar y cada 5 minutos, la app pide a pey los pagos de las últimas 72 horas y registra los que falten. También se
+puede correr a mano desde `backend/`:
+
+```bash
+python -m app.conciliar
+```
+
+Los pagos que entraron con la llave del negocio y no son de ningún pedido aparecen en el panel, en Pagos.
+
 ## Base de datos
 
 El esquema se cambia con Alembic. La app aplica las migraciones pendientes al arrancar, también sobre bases creadas
