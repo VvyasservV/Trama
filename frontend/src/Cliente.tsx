@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
 import { api, ApiError, fechaCorta, pesos, type ApiCliente, type Cobro, type Config, type Etapa, type Pedido } from "./api";
 import { EstadoCarga, useCarga, useSondeo } from "./carga";
+import { Bienvenida, Encabezado, Espera, Festejo, Fondo, useMarca } from "./marca/piezas";
+import { guardarMarca, recordarMarca, type Marca } from "./marca/tema";
 import Opciones from "./Opciones";
 
 const enCelular = () => window.matchMedia("(pointer: coarse)").matches;
@@ -24,10 +26,18 @@ export function Check({ dibujar = false }: { dibujar?: boolean }) {
 
 type Recien = { orden: number; monto: string | null; estado: string; completa: boolean };
 
-export default function Cliente({ token, config, demostracion }: { token: string; config: Config; demostracion?: ApiCliente }) {
+export default function Cliente({ token, config, demostracion, marca: fija }: {
+  token: string; config: Config; demostracion?: ApiCliente; marca?: Marca | null; // la demostración trae la suya
+}) {
   const servidor = demostracion ?? api;
   const carga = useCarga(useCallback(() => servidor.pedido(token), [servidor, token]));
   const { datos: pedido, recargar, poner } = carga;
+  const [recordada] = useState(() => (demostracion ? null : recordarMarca(token)));
+  const marca = (demostracion ? fija : pedido ? pedido.marca : recordada) ?? null;
+  useMarca(marca);
+  useEffect(() => {
+    if (pedido && !demostracion) guardarMarca(token, pedido.marca ?? null);
+  }, [pedido, demostracion, token]);
   const [fallo, setFallo] = useState<ApiError | null>(null); // de la última consulta mientras espera el pago
   const [errorDemo, setErrorDemo] = useState<string | null>(null);
 
@@ -61,7 +71,7 @@ export default function Cliente({ token, config, demostracion }: { token: string
     if (recien && pedido.etapas.some((e) => e.estado === "por_cobrar" && e.orden !== recien.orden)) setRecien(null);
   }, [pedido]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!pedido) return <EstadoCarga carga={carga} texto="Cargando tu pedido…" />;
+  if (!pedido) return carga.error ? <EstadoCarga carga={carga} /> : <Espera marca={marca} texto="Cargando tu pedido…" />;
   const sinActualizar = vivo ? fallo ?? carga.error : carga.error;
 
   const avance = Number(pedido.total) > 0 ? (Number(pedido.cobrado) / Number(pedido.total)) * 100 : 0;
@@ -70,6 +80,14 @@ export default function Cliente({ token, config, demostracion }: { token: string
 
   return (
     <div className="cliente">
+      {marca && (
+        <>
+          <Fondo marca={marca} />
+          {!demostracion && <Bienvenida marca={marca} negocio={pedido.negocio} visita={token} />}
+          {recien && <Festejo key={recien.orden} marca={marca} />}
+          <Encabezado marca={marca} negocio={pedido.negocio} />
+        </>
+      )}
       <h1>{pedido.descripcion}</h1>
       <p className="meta">Hola {pedido.cliente}, este es tu pedido {pedido.folio} de <strong>{pedido.negocio}</strong></p>
 
@@ -95,7 +113,7 @@ export default function Cliente({ token, config, demostracion }: { token: string
         <section className="tarjeta exito" role={recien ? "status" : undefined}>
           <div className="exito-icono" aria-hidden="true"><Check dibujar /></div>
           <h2>Pedido liquidado</h2>
-          <p>{recien?.monto && `Recibimos tu pago de ${pesos(recien.monto)}. `}Todas las etapas están pagadas. ¡Gracias por tu compra!</p>
+          <p>{recien?.monto && `Recibimos tu pago de ${pesos(recien.monto)}. `}Todas las etapas están pagadas. {marca?.textos.gracias ?? "¡Gracias por tu compra!"}</p>
         </section>
       )}
       {porCobrar && !pedido.cancelado && (
@@ -108,7 +126,7 @@ export default function Cliente({ token, config, demostracion }: { token: string
             <p className="letra-chica">Es una demostración: esta etapa vale {pesos(porCobrar.monto)}, pero solo se cobra {pesos(porCobrar.a_cobrar)} real.</p>
           )}
           {pedido.puede_cobrar
-            ? <Pago key={porCobrar.orden} pedido={pedido} etapa={porCobrar} config={config} servidor={servidor} demostracion={!!demostracion} onCambio={poner} recargar={recargar} />
+            ? <Pago key={porCobrar.orden} marca={marca} pedido={pedido} etapa={porCobrar} config={config} servidor={servidor} demostracion={!!demostracion} onCambio={poner} recargar={recargar} />
             : <p className="nota">{pedido.negocio} todavía no activa sus cobros con CoDi. Avísale y vuelve a abrir este enlace para pagar.</p>}
         </section>
       )}
@@ -143,7 +161,8 @@ export default function Cliente({ token, config, demostracion }: { token: string
             <strong className="monto-pagado">{pesos(pedido.cobrado)} <span className="gris">de {pesos(pedido.total)}</span></strong>
           </div>
         </div>
-        <div className="barra-progreso" role="progressbar" aria-label="Avance del pago" aria-valuenow={Math.round(avance)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="barra-progreso" role="progressbar" aria-label="Avance del pago" aria-valuenow={Math.round(avance)} aria-valuemin={0} aria-valuemax={100}
+          style={{ "--pasos": pedido.etapas.length } as React.CSSProperties}>
           <div style={{ "--avance": avance / 100 } as React.CSSProperties} />
         </div>
       </section>
@@ -172,7 +191,7 @@ export default function Cliente({ token, config, demostracion }: { token: string
         ))}
       </ol>
 
-      <section className="tarjeta">
+      {marca?.mostrar_historial !== false && <section className="tarjeta">
         <h2>Historial</h2>
         <ul className="historial">
           {pedido.avances.map((a, i) => (
@@ -182,7 +201,8 @@ export default function Cliente({ token, config, demostracion }: { token: string
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
+      {marca?.textos.pie && <p className="marca-pie">{marca.textos.pie}</p>}
     </div>
   );
 }
@@ -220,7 +240,8 @@ function GuardarQR({ cobro, nombre }: { cobro: Cobro; nombre: string }) {
   );
 }
 
-function Pago({ pedido, etapa, config, servidor, demostracion, onCambio, recargar }: {
+function Pago({ marca, pedido, etapa, config, servidor, demostracion, onCambio, recargar }: {
+  marca: Marca | null;
   pedido: Pedido;
   etapa: Etapa;
   config: Config;
@@ -315,7 +336,7 @@ function Pago({ pedido, etapa, config, servidor, demostracion, onCambio, recarga
     contenido = (
       <div className="cobro">
         <h3>Preparando tu cobro</h3>
-        {metodoPedido === "push" ? <p className="instruccion">Mandando el cobro a tu celular…</p> : (
+        {metodoPedido === "push" ? <Espera marca={marca} texto="Mandando el cobro a tu celular…" /> : (
           <>
             <div className="qr" aria-hidden="true"><div className="hueso hueso-qr" /></div>
             <p className="instruccion">Generando tu código QR…</p>

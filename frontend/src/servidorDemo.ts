@@ -18,7 +18,8 @@ function estadoDe(etapas: Etapa[]) {
   return toca ? `${ultima.al_pagar} · por cobrar ${toca}` : ultima.al_pagar;
 }
 
-export function crearServidorDemo(negocio: string, expiracionSeg: number): ApiCliente {
+/** `hasta` la deja empezada: con el primer QR a la vista o con el primer pago hecho. */
+export function crearServidorDemo(negocio: string, expiracionSeg: number, hasta?: "qr" | "pago"): ApiCliente {
   const ahora = () => new Date().toISOString();
   let cobros = 0;
   let version = 0;
@@ -56,25 +57,34 @@ export function crearServidorDemo(negocio: string, expiracionSeg: number): ApiCl
   };
   const esperar = () => new Promise((listo) => setTimeout(listo, ESPERA));
 
+  const crearCobro = (orden: number, metodo: Cobro["metodo"], telefono: string | null) => {
+    const e = buscar((x) => x.orden === orden && x.estado === "por_cobrar");
+    const cobro: Cobro = {
+      id: ++cobros, metodo, estado: "pendiente", monto: e.a_cobrar, creado: ahora(), pagado: null, qr_image: null,
+      expira: new Date(Date.now() + expiracionSeg * 1000).toISOString(), telefono: telefono?.slice(-4) ?? null,
+      qr_string: metodo === "qr" ? "Demostración de Trama. Este código no cobra." : null,
+    };
+    return guardar(orden, { cobro });
+  };
+  const pagar = (cobroId: number) => {
+    const e = buscar((x) => x.cobro?.id === cobroId && x.cobro.estado === "pendiente");
+    guardar(e.orden, { estado: "pagada", pagado: e.monto, restante: "0.00", liquidada: ahora(), cobro: null }, "pago",
+      `Pago recibido con CoDi: ${e.nombre} por ${pesos(e.monto)}. Estado: ${e.al_pagar}.`);
+  };
+  if (hasta) crearCobro(1, "qr", null);
+  if (hasta === "pago") pagar(1);
+
   return {
     pedido: async () => leer(),
     estado: async () => ({ version: leer().version }),
     comprobar: async () => leer(),
     cobrar: async (_token, orden, metodo, telefono) => {
       await esperar();
-      const e = buscar((x) => x.orden === orden && x.estado === "por_cobrar");
-      const cobro: Cobro = {
-        id: ++cobros, metodo, estado: "pendiente", monto: e.a_cobrar, creado: ahora(), pagado: null, qr_image: null,
-        expira: new Date(Date.now() + expiracionSeg * 1000).toISOString(), telefono: telefono?.slice(-4) ?? null,
-        qr_string: metodo === "qr" ? "Demostración de Trama. Este código no cobra." : null,
-      };
-      return guardar(orden, { cobro });
+      return crearCobro(orden, metodo, telefono);
     },
     simularPago: async (cobroId) => {
       await esperar();
-      const e = buscar((x) => x.cobro?.id === cobroId && x.cobro.estado === "pendiente");
-      guardar(e.orden, { estado: "pagada", pagado: e.monto, restante: "0.00", liquidada: ahora(), cobro: null }, "pago",
-        `Pago recibido con CoDi: ${e.nombre} por ${pesos(e.monto)}. Estado: ${e.al_pagar}.`);
+      pagar(cobroId);
       return { ok: true };
     },
     demoAvanzar: async () => {

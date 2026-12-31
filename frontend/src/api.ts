@@ -1,3 +1,5 @@
+import type { Marca } from "./marca/tema";
+
 export interface Cobro {
   id: number;
   metodo: "qr" | "push";
@@ -58,6 +60,7 @@ export interface Pedido {
   puede_cobrar: boolean; // falso si el negocio aún no conecta su cuenta de pey
   etapas: Etapa[];
   avances: { fecha: string; tipo: string; texto: string }[];
+  marca?: Marca | null; // el aspecto que eligió el negocio; sin él, el de Trama
   factura?: {
     uuid: string; serie_folio: string; fecha: string; metodo_pago: string; moneda: string;
     total: string; receptor_rfc: string; receptor_nombre: string;
@@ -192,6 +195,10 @@ export const api = {
       return conSesion(token, () =>
         pedir<T>(`/api/negocio/${ruta}`, { method: "POST", body: fd, headers: { Authorization: `Bearer ${token}` } }));
     },
+    quitar: <T,>(ruta: string, token: string) =>
+      conSesion(token, () => pedir<T>(`/api/negocio/${ruta}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })),
+    imagen: (token: string, imagen: Blob) => conSesion(token, () => pedir<{ url: string }>("/api/negocio/imagenes", {
+      method: "POST", body: imagen, headers: { Authorization: `Bearer ${token}`, "Content-Type": imagen.type } })),
     descargar: (ruta: string, token: string, nombre: string) => conSesion(token, async () => {
       const r = await fetch(`/api/negocio/${ruta}`, { headers: { Authorization: `Bearer ${token}` } })
         .catch(() => { throw new ApiError("No hay conexión con el servidor. Revisa tu internet."); });

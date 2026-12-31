@@ -101,7 +101,16 @@ pey no hace devoluciones automáticas, así que la devolución la haces tú por 
 
 La CLABE se guarda cifrada y se borra al marcarla como devuelta o a los 30 días.
 
-## 10. Preguntas frecuentes
+## 10. Ponerle tu estilo
+
+1. Entra a **Diseño** y elige un estilo listo. A un lado ves cómo queda tu página.
+2. En **Logo y foto** sube tu logo. Con **Usar los colores de mi logo** la página toma tus colores.
+3. Cambia lo que quieras en las demás secciones y pica **Guardar diseño**. Tus clientes lo ven en ese momento.
+
+El nombre de tu negocio siempre se muestra. El código QR y el verde de lo pagado no cambian, para que tu cliente los
+reconozca. Con **Volver al diseño de Trama** quitas todo.
+
+## 11. Preguntas frecuentes
 
 **¿Cuánto tarda en confirmarse un pago?**
 Normalmente segundos. En nuestra prueba con dinero real tardó 26 segundos.

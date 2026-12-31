@@ -6,9 +6,11 @@ import re
 from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 
+# Solo Trama puede ponerse a sí misma en un marco: es la vista previa del editor de diseño
 CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; "
-       "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+       "frame-ancestors 'self'; base-uri 'none'; form-action 'self'")
 KB = 1024
+MAX_IMAGEN = 600 * KB
 
 
 class Cabeceras:
@@ -42,7 +44,11 @@ class TopeDeCuerpo:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        tope = self.factura if re.fullmatch(r"/api/negocio/pedidos/\d+/factura", scope["path"]) else 64 * KB
+        tope = 64 * KB
+        if re.fullmatch(r"/api/negocio/pedidos/\d+/factura", scope["path"]):
+            tope = self.factura
+        elif scope["path"] == "/api/negocio/imagenes":
+            tope = MAX_IMAGEN
         largo = dict(scope["headers"]).get(b"content-length", b"")
         if largo.isdigit() and int(largo) > tope:
             return await self._rechazar(scope, receive, send)

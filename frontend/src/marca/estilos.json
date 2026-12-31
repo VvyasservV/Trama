@@ -1,0 +1,502 @@
+[
+ {
+  "nombre": "Taller de madera",
+  "marca": {
+   "colores": {
+    "fondo": "#F3EADC",
+    "superficie": "#FFFAF2",
+    "tinta": "#2A1C12",
+    "acento": "#8A4B1F",
+    "sobre_acento": "#FFFAF2",
+    "titulos": "#3B2413",
+    "secundario": "#5E7043"
+   },
+   "radio": "suave",
+   "letra": {
+    "titulos": "Fraunces",
+    "texto": "Work Sans"
+   },
+   "estilo": {
+    "tarjeta": "relieve",
+    "titulo_adorno": "linea",
+    "paso_forma": "cuadro",
+    "carga": "telar",
+    "foto_forma": "redondeada",
+    "foto_filtro": "calido"
+   },
+   "animaciones": {
+    "festejo": "chispas"
+   },
+   "fondo": {
+    "patron": "lineas"
+   }
+  }
+ },
+ {
+  "nombre": "Florería",
+  "marca": {
+   "colores": {
+    "fondo": "#FDF3F4",
+    "superficie": "#FFFFFF",
+    "tinta": "#3A1F2B",
+    "acento": "#B0305C",
+    "sobre_acento": "#FFFFFF",
+    "titulos": "#7A1F42",
+    "secundario": "#4F7A4A"
+   },
+   "radio": "pildora",
+   "letra": {
+    "titulos": "Pacifico",
+    "texto": "Nunito",
+    "espacio_titulos": 0
+   },
+   "estilo": {
+    "encabezado": "tarjeta",
+    "alineado": "centro",
+    "foto_forma": "arco",
+    "titulo_adorno": "onda",
+    "paso_forma": "gota",
+    "carga": "puntos",
+    "bienvenida": "circulo"
+   },
+   "animaciones": {
+    "fondo": "petalos",
+    "festejo": "emoji",
+    "emoji_festejo": "🌸",
+    "entrada": "crecer"
+   },
+   "fondo": {
+    "degradado": "radial"
+   }
+  }
+ },
+ {
+  "nombre": "Pastelería",
+  "marca": {
+   "colores": {
+    "fondo": "#FFF6EC",
+    "superficie": "#FFFFFF",
+    "tinta": "#40241C",
+    "acento": "#C2446B",
+    "sobre_acento": "#FFFFFF",
+    "titulos": "#6B2B3E",
+    "secundario": "#E0A03C"
+   },
+   "radio": "pildora",
+   "letra": {
+    "titulos": "Righteous",
+    "texto": "Nunito",
+    "espacio_titulos": 0
+   },
+   "estilo": {
+    "tarjeta": "solida",
+    "foto_forma": "ola",
+    "boton_estilo": "relieve",
+    "titulo_adorno": "marcador",
+    "carga": "puntos",
+    "barra": "rayas"
+   },
+   "animaciones": {
+    "entrada": "rebote",
+    "festejo": "confeti"
+   },
+   "fondo": {
+    "patron": "confeti",
+    "patron_fuerza": 40
+   }
+  }
+ },
+ {
+  "nombre": "Estudio de fotografía",
+  "marca": {
+   "colores": {
+    "fondo": "#111214",
+    "superficie": "#1B1D21",
+    "tinta": "#F2F1EE",
+    "acento": "#F2F1EE",
+    "sobre_acento": "#111214",
+    "titulos": "#FFFFFF",
+    "secundario": "#8C96A3"
+   },
+   "radio": "recto",
+   "letra": {
+    "titulos": "Instrument Serif",
+    "texto": "Work Sans",
+    "tamano_titulos": 115
+   },
+   "estilo": {
+    "tarjeta": "contorno",
+    "boton_estilo": "plano",
+    "campo": "linea",
+    "foto_filtro": "blanco_negro",
+    "paso_forma": "cuadro",
+    "barra": "delgada",
+    "qr_marco": "linea",
+    "bienvenida": "persiana",
+    "carga": "barra"
+   },
+   "animaciones": {
+    "entrada": "enfocar"
+   }
+  }
+ },
+ {
+  "nombre": "Joyería",
+  "marca": {
+   "colores": {
+    "fondo": "#14110D",
+    "superficie": "#1E1A14",
+    "tinta": "#F4EBDA",
+    "acento": "#D4AF62",
+    "sobre_acento": "#1A1409",
+    "titulos": "#EBCF92",
+    "secundario": "#8E7A4E"
+   },
+   "radio": "recto",
+   "letra": {
+    "titulos": "Cinzel",
+    "texto": "Lora",
+    "espacio_titulos": 3
+   },
+   "estilo": {
+    "encabezado": "marco",
+    "alineado": "centro",
+    "titulo_adorno": "rombos",
+    "paso_forma": "rombo",
+    "qr_marco": "doble",
+    "carga": "circulo",
+    "bienvenida": "cortina",
+    "boton_estilo": "degradado"
+   },
+   "animaciones": {
+    "fondo": "destellos",
+    "festejo": "chispas",
+    "velocidad": "lenta"
+   }
+  }
+ },
+ {
+  "nombre": "Fiestas y eventos",
+  "marca": {
+   "colores": {
+    "fondo": "#1A1033",
+    "superficie": "#26184A",
+    "tinta": "#F6F0FF",
+    "acento": "#FFB72B",
+    "sobre_acento": "#1A1033",
+    "titulos": "#FFFFFF",
+    "secundario": "#FF5C9A"
+   },
+   "radio": "pildora",
+   "letra": {
+    "titulos": "Righteous",
+    "texto": "Figtree",
+    "espacio_titulos": 0
+   },
+   "estilo": {
+    "tarjeta": "cristal",
+    "boton_estilo": "brillante",
+    "barra": "rayas",
+    "carga": "puntos",
+    "silueta": "ola",
+    "bienvenida": "circulo"
+   },
+   "animaciones": {
+    "fondo": "degradado_vivo",
+    "festejo": "globos",
+    "boton": "pulso",
+    "entrada": "rebote"
+   },
+   "fondo": {
+    "patron": "confeti",
+    "patron_fuerza": 35
+   }
+  }
+ },
+ {
+  "nombre": "Costura y moda",
+  "marca": {
+   "colores": {
+    "fondo": "#F6F1EC",
+    "superficie": "#FFFFFF",
+    "tinta": "#221B1E",
+    "acento": "#7B2D43",
+    "sobre_acento": "#FFFFFF",
+    "titulos": "#221B1E",
+    "secundario": "#B79A6A"
+   },
+   "radio": "suave",
+   "letra": {
+    "titulos": "Playfair Display",
+    "texto": "Work Sans"
+   },
+   "estilo": {
+    "tarjeta": "nota",
+    "titulo_adorno": "linea",
+    "paso_linea": "punteada",
+    "foto_forma": "hoja",
+    "carga": "telar",
+    "campo": "linea"
+   },
+   "animaciones": {
+    "entrada": "deslizar"
+   },
+   "fondo": {
+    "patron": "tejido",
+    "patron_fuerza": 35
+   }
+  }
+ },
+ {
+  "nombre": "Talavera",
+  "marca": {
+   "colores": {
+    "fondo": "#F7FAFF",
+    "superficie": "#FFFFFF",
+    "tinta": "#12213F",
+    "acento": "#1F4FA3",
+    "sobre_acento": "#FFFFFF",
+    "titulos": "#163A7A",
+    "secundario": "#D9A514"
+   },
+   "radio": "suave",
+   "letra": {
+    "titulos": "Abril Fatface",
+    "texto": "Figtree"
+   },
+   "estilo": {
+    "encabezado": "banda",
+    "foto_marco": "linea",
+    "foto_forma": "redondeada",
+    "titulo_adorno": "puntos",
+    "bienvenida": "cortina",
+    "carga": "circulo",
+    "qr_marco": "doble"
+   },
+   "animaciones": {
+    "festejo": "confeti"
+   },
+   "fondo": {
+    "patron": "azulejo",
+    "patron_color": "acento",
+    "patron_fuerza": 28
+   }
+  }
+ },
+ {
+  "nombre": "Herrería",
+  "marca": {
+   "colores": {
+    "fondo": "#E9EAEC",
+    "superficie": "#F8F8F9",
+    "tinta": "#16191D",
+    "acento": "#C4420F",
+    "sobre_acento": "#FFFFFF",
+    "titulos": "#16191D",
+    "secundario": "#4C5864"
+   },
+   "radio": "recto",
+   "letra": {
+    "titulos": "Bebas Neue",
+    "texto": "Work Sans",
+    "tamano_titulos": 125,
+    "espacio_titulos": 2
+   },
+   "estilo": {
+    "tarjeta": "contorno",
+    "boton_forma": "cortado",
+    "paso_forma": "hexagono",
+    "titulo_adorno": "marcador",
+    "barra": "gruesa",
+    "carga": "barra"
+   },
+   "animaciones": {
+    "festejo": "chispas",
+    "velocidad": "rapida"
+   },
+   "fondo": {
+    "patron": "ladrillos",
+    "patron_fuerza": 30
+   }
+  }
+ },
+ {
+  "nombre": "Papelería",
+  "marca": {
+   "colores": {
+    "fondo": "#FFFDF5",
+    "superficie": "#FFFFFF",
+    "tinta": "#23283A",
+    "acento": "#2B59C3",
+    "sobre_acento": "#FFFFFF",
+    "titulos": "#23283A",
+    "secundario": "#E4572E"
+   },
+   "radio": "suave",
+   "letra": {
+    "titulos": "Caveat",
+    "texto": "Nunito",
+    "tamano_titulos": 120,
+    "espacio_titulos": 0
+   },
+   "estilo": {
+    "tarjeta": "nota",
+    "titulo_adorno": "marcador",
+    "paso_linea": "punteada",
+    "qr_marco": "sello",
+    "carga": "puntos"
+   },
+   "animaciones": {
+    "entrada": "rebote",
+    "festejo": "confeti"
+   },
+   "fondo": {
+    "patron": "cuadricula",
+    "patron_color": "acento"
+   }
+  }
+ },
+ {
+  "nombre": "Vivero",
+  "marca": {
+   "colores": {
+    "fondo": "#EFF4EA",
+    "superficie": "#FCFEF9",
+    "tinta": "#1B2A1C",
+    "acento": "#3E6B2F",
+    "sobre_acento": "#FFFFFF",
+    "titulos": "#26401F",
+    "secundario": "#B5762A"
+   },
+   "radio": "pildora",
+   "letra": {
+    "titulos": "Bricolage Grotesque",
+    "texto": "Nunito"
+   },
+   "estilo": {
+    "foto_forma": "hoja",
+    "paso_forma": "gota",
+    "titulo_adorno": "onda",
+    "boton_forma": "hoja",
+    "carga": "circulo",
+    "silueta": "ola"
+   },
+   "animaciones": {
+    "fondo": "burbujas",
+    "entrada": "crecer"
+   },
+   "fondo": {
+    "patron": "ondas",
+    "patron_color": "acento",
+    "patron_fuerza": 30
+   }
+  }
+ },
+ {
+  "nombre": "Tatuajes",
+  "marca": {
+   "colores": {
+    "fondo": "#0E0E10",
+    "superficie": "#19191D",
+    "tinta": "#F3F0EA",
+    "acento": "#E5383B",
+    "sobre_acento": "#0E0E10",
+    "titulos": "#FFFFFF",
+    "secundario": "#7D7D86"
+   },
+   "radio": "recto",
+   "letra": {
+    "titulos": "Permanent Marker",
+    "texto": "Work Sans",
+    "espacio_titulos": 0
+   },
+   "estilo": {
+    "tarjeta": "boleto",
+    "foto_filtro": "blanco_negro",
+    "boton_estilo": "relieve",
+    "paso_forma": "rombo",
+    "titulo_adorno": "marcador",
+    "bienvenida": "persiana",
+    "carga": "barra"
+   },
+   "animaciones": {
+    "festejo": "chispas",
+    "entrada": "abrir"
+   },
+   "fondo": {
+    "patron": "zigzag",
+    "patron_fuerza": 25
+   }
+  }
+ },
+ {
+  "nombre": "Galería minimal",
+  "marca": {
+   "colores": {
+    "fondo": "#FFFFFF",
+    "superficie": "#FFFFFF",
+    "tinta": "#111111",
+    "acento": "#111111",
+    "sobre_acento": "#FFFFFF",
+    "titulos": "#111111",
+    "secundario": "#111111"
+   },
+   "radio": "recto",
+   "letra": {
+    "titulos": "Instrument Serif",
+    "texto": "Figtree",
+    "tamano_titulos": 120
+   },
+   "estilo": {
+    "tarjeta": "sin_fondo",
+    "sombra": "ninguna",
+    "espacio": "amplio",
+    "boton_estilo": "plano",
+    "campo": "linea",
+    "barra": "delgada",
+    "qr_marco": "ninguno",
+    "paso_linea": "ninguna",
+    "carga": "barra"
+   },
+   "animaciones": {
+    "entrada": "enfocar"
+   }
+  }
+ },
+ {
+  "nombre": "Estudio digital",
+  "marca": {
+   "colores": {
+    "fondo": "#0B1220",
+    "superficie": "#131C2E",
+    "tinta": "#E6EDF7",
+    "acento": "#4DD6C1",
+    "sobre_acento": "#07131A",
+    "titulos": "#FFFFFF",
+    "secundario": "#7C8CF8"
+   },
+   "radio": "suave",
+   "letra": {
+    "titulos": "IBM Plex Mono",
+    "texto": "Figtree"
+   },
+   "estilo": {
+    "tarjeta": "cristal",
+    "boton_estilo": "degradado",
+    "barra": "pasos",
+    "paso_forma": "cuadro",
+    "qr_marco": "linea",
+    "carga": "barra",
+    "silueta": "ola"
+   },
+   "animaciones": {
+    "entrada": "deslizar",
+    "boton": "brillo"
+   },
+   "fondo": {
+    "degradado": "diagonal",
+    "patron": "puntos"
+   }
+  }
+ }
+]

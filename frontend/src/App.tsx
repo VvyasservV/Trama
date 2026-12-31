@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { api, type Config } from "./api";
 import Cliente from "./Cliente";
 import Demostracion from "./Demostracion";
 import Inicio from "./Inicio";
 import Negocio from "./Negocio";
 import Privacidad from "./Privacidad";
+
+const Previa = lazy(() => import("./marca/Previa"));
 
 function rutaActual() {
   return window.location.hash.replace(/^#\/?/, "");
@@ -60,6 +62,7 @@ export default function App() {
   }
   else if (ruta.startsWith("p/")) pagina = <Cliente key={ruta} token={ruta.slice(2)} config={config} />;
   else if (ruta === "demostracion") pagina = <Demostracion config={config} />;
+  else if (ruta === "previa") pagina = <Suspense fallback={null}><Previa config={config} /></Suspense>;
   else if (ruta.startsWith("negocio")) pagina = <Negocio config={config} ruta={ruta} />;
   else if (ruta === "privacidad") pagina = <Privacidad contacto={config.contacto_privacidad} />;
   else pagina = <Inicio config={config} />;
@@ -80,7 +83,7 @@ export default function App() {
         </nav>
       </header>
 
-      {config?.simulado && (
+      {config?.simulado && ruta !== "previa" && (
         <div className="aviso-simulado" role="status">
           Modo simulado: aquí no se cobra dinero real. En producción cada cobro se hace con CoDi a través de la API de pey.
         </div>
@@ -93,6 +96,7 @@ export default function App() {
           Pagos con CoDi® procesados a través de la API de pey; el dinero va directo a la cuenta del negocio. CoDi® es
           una marca de Banco de México. Este proyecto no es un producto oficial de pey ni de Banco de México.
         </p>
+        {(ruta.startsWith("p/") || ruta === "previa") && <p>Este cobro usa <a href="#/">Trama</a>. <a href="#/privacidad">Aviso de privacidad</a></p>}
       </footer>
     </div>
   );

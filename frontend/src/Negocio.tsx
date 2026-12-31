@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   almacen, alVencerSesion, api, copiar, fechaCorta, pesos, type Config, type CuentaNegocio, type PagoAdmin,
   type Pedido, type ResumenPedido,
@@ -10,14 +10,16 @@ import { NOMBRES_GIROS } from "./Inicio";
 import Tabla from "./Tabla";
 
 const CLAVE = "trama_negocio";
-type Vista = "metricas" | "pedidos" | "nuevo" | "pagos" | "cuenta" | number;
+type Vista = "metricas" | "pedidos" | "nuevo" | "pagos" | "marca" | "cuenta" | number;
+// Pesa y solo la usa quien está diseñando
+const EditorMarca = lazy(() => import("./marca/Editor"));
 
 const enlaceDe = (v: Vista) => `#/negocio/${typeof v === "number" ? `pedidos/${v}` : v}`;
 const irA = (v: Vista) => { window.location.hash = enlaceDe(v); };
 function vistaDe(ruta: string): Vista {
   const [, seccion, id] = ruta.split("/");
   if (seccion === "pedidos" && /^\d+$/.test(id ?? "")) return Number(id);
-  return seccion === "pedidos" || seccion === "nuevo" || seccion === "pagos" || seccion === "cuenta" ? seccion : "metricas";
+  return seccion === "pedidos" || seccion === "nuevo" || seccion === "pagos" || seccion === "marca" || seccion === "cuenta" ? seccion : "metricas";
 }
 
 export default function Negocio({ config, ruta }: { config: Config; ruta: string }) {
@@ -75,7 +77,7 @@ export default function Negocio({ config, ruta }: { config: Config; ruta: string
   // En modo simulado se cobra sin cuenta de pey
   const listo = config.simulado || (cuenta.llave_lista && cuenta.webhook_listo);
   const pestanas: [Vista, string][] = [
-    ["metricas", "Resumen"], ["pedidos", "Pedidos"], ["pagos", "Pagos"], ["cuenta", "Cuenta"],
+    ["metricas", "Resumen"], ["pedidos", "Pedidos"], ["pagos", "Pagos"], ["marca", "Diseño"], ["cuenta", "Cuenta"],
   ];
   // Con la sesión vencida el panel se oculta sin desmontarse, para no perder lo que se estaba escribiendo
   return (
@@ -105,6 +107,7 @@ export default function Negocio({ config, ruta }: { config: Config; ruta: string
       {vista === "pedidos" && <Lista token={token} />}
       {vista === "nuevo" && <NuevoPedido token={token} config={config} creado={irA} />}
       {vista === "pagos" && <><SinAsignar token={token} /><Pagos token={token} /></>}
+      {vista === "marca" && <Suspense fallback={<p className="cargando">Cargando…</p>}><EditorMarca token={token} negocio={cuenta.nombre} /></Suspense>}
       {vista === "cuenta" && <Cuenta token={token} cuenta={cuenta} simulado={config.simulado} salir={salir} cambio={(t = token) => abrir(t, "cuenta")} />}
       {typeof vista === "number" && <Detalle token={token} id={vista} />}
       </div>

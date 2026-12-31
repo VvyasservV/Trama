@@ -1,0 +1,80 @@
+{
+  "colores": {
+    "fondo": "#F8F4EE",
+    "superficie": "#FFFDFA",
+    "tinta": "#1F1915",
+    "acento": "#9A3412",
+    "sobre_acento": "#FFFDFA",
+    "titulos": "#3B2A20",
+    "secundario": null
+  },
+  "radio": "redondo",
+  "logo_url": null,
+  "foto_url": null,
+  "letra": {
+    "titulos": "Fraunces",
+    "texto": "Figtree",
+    "tamano_titulos": 100,
+    "espacio_titulos": -2,
+    "tamano_texto": 100,
+    "mayusculas": false
+  },
+  "estilo": {
+    "encabezado": "sencillo",
+    "alineado": "izquierda",
+    "logo_forma": "libre",
+    "logo_tamano": "medio",
+    "foto_forma": "ancha",
+    "foto_marco": "ninguno",
+    "foto_filtro": "ninguno",
+    "foto_gesto": "ninguno",
+    "titulo_adorno": "ninguno",
+    "tarjeta": "solida",
+    "sombra": "suave",
+    "espacio": "normal",
+    "boton_forma": "auto",
+    "boton_estilo": "hundible",
+    "campo": "caja",
+    "paso_forma": "circulo",
+    "paso_linea": "solida",
+    "barra": "normal",
+    "qr_marco": "esquinas",
+    "bienvenida": "ninguna",
+    "carga": "texto",
+    "silueta": "brillo"
+  },
+  "fondo": {
+    "imagen_url": null,
+    "velo": 80,
+    "desenfoque": 0,
+    "degradado": "ninguno",
+    "patron": "ninguno",
+    "patron_color": "tinta",
+    "patron_fuerza": 50,
+    "patron_tamano": 100
+  },
+  "marca_agua": {
+    "tipo": "ninguna",
+    "imagen_url": null,
+    "texto": "",
+    "acomodo": "mosaico",
+    "opacidad": 8,
+    "tamano": 110,
+    "giro": -18
+  },
+  "animaciones": {
+    "entrada": "suave",
+    "boton": "ninguna",
+    "fondo": "ninguna",
+    "festejo": "ninguna",
+    "velocidad": "normal",
+    "emoji_fondo": "✨",
+    "emoji_festejo": "🎉"
+  },
+  "textos": {
+    "saludo": "",
+    "gracias": "¡Gracias por tu compra!",
+    "pie": ""
+  },
+  "mostrar_historial": true
+}

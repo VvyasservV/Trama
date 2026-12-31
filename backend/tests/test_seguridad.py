@@ -18,7 +18,7 @@ def test_cabeceras_de_seguridad(cfg, tmp_path, ruta):
     (dist / "index.html").write_text("<!doctype html>")
     with TestClient(create_app(cfg.model_copy(update={"frontend_dist": dist}))) as c:
         h = c.get(ruta).headers
-    assert "frame-ancestors 'none'" in h["content-security-policy"]
+    assert "frame-ancestors 'self'" in h["content-security-policy"]
     assert h["x-content-type-options"] == "nosniff" and h["referrer-policy"] == "no-referrer"
     assert "strict-transport-security" not in h
 
