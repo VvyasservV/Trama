@@ -209,6 +209,7 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
   const [metodo, setMetodo] = useState<"qr" | "push">(celular ? "push" : "qr");
   const [telefono, setTelefono] = useState("");
   const [cargando, setCargando] = useState(false);
+  const [generando, setGenerando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ahora, setAhora] = useState(Date.now());
@@ -247,11 +248,14 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
     }
   };
   const generar = () => intentar(async () => {
+    setGenerando(true);
     try {
       onCambio(await api.cobrar(pedido.token, etapa.orden, metodo, metodo === "push" ? telefono : null, cambiando));
     } catch (e) {
       await recargar(); // el cobro anterior pudo cambiar aunque el nuevo no se haya creado
       throw e;
+    } finally {
+      setGenerando(false);
     }
   });
   const comprobar = () => intentar(async () => {
@@ -265,13 +269,28 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
   const enPartes = !pedido.demo && Number(etapa.a_cobrar) < Number(etapa.restante);
 
   // El reloj cambia cada segundo; al lector de pantalla solo se le dicen estos tres momentos
-  const anuncio = cobro
+  const preparando = generando || (etapa.cobro?.estado === "creando" && !cargando);
+  const metodoPedido = generando ? metodo : etapa.cobro?.metodo;
+  const anuncio = preparando ? "Preparando tu cobro." : cobro
     ? restante > 60_000 ? `Tu cobro de ${pesos(cobro.monto)} está listo para pagar.` : "Queda menos de un minuto para pagar."
     : etapa.cobro?.estado === "expirado" ? "El cobro venció sin pago." : "";
 
   let contenido;
-  if (etapa.cobro?.estado === "creando" && !cargando) contenido = <p className="nota">Generando tu cobro…</p>;
-  else if (cobro && !cambiando) {
+  if (preparando) {
+    // Misma estructura que el cobro listo: React conserva el recuadro y la página no brinca cuando llega el QR
+    contenido = (
+      <div className="cobro">
+        <h3>Preparando tu cobro</h3>
+        {metodoPedido === "push" ? <p className="instruccion">Mandando el cobro a tu celular…</p> : (
+          <>
+            <div className="qr" aria-hidden="true"><div className="hueso hueso-qr" /></div>
+            <p className="instruccion">Generando tu código QR…</p>
+          </>
+        )}
+        <div className="huesos" aria-hidden="true"><div className="hueso" /><div className="hueso corto" /></div>
+      </div>
+    );
+  } else if (cobro && !cambiando) {
     contenido = (
       <div className="cobro">
         <h3>Paga <strong>{pesos(cobro.monto)}</strong> desde tu banco</h3>
@@ -343,7 +362,7 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
           </label>
         )}
         <button className="boton-principal" onClick={generar} disabled={cargando || (metodo === "push" && telefono.length !== 10)}>
-          {cargando ? "Generando cobro…" : `Pagar ${pesos(etapa.a_cobrar)} con CoDi`}
+          Pagar {pesos(etapa.a_cobrar)} con CoDi
         </button>
         {pedido.demo && <p className="letra-chica">Demo: la etapa vale {pesos(etapa.monto)}; se cobra {pesos(etapa.a_cobrar)}.</p>}
         {error && <p className="texto-error" role="alert">{error}</p>}

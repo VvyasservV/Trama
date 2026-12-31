@@ -36,6 +36,59 @@ describe("forma de pago", () => {
   });
 });
 
+describe("mientras se genera el cobro", () => {
+  const COBRAR = "POST /api/p/tok/etapas/1/cobro";
+  /** El servidor no contesta hasta que la prueba lo diga. */
+  const cobroLento = async () => {
+    let contestar!: (r: Response) => void;
+    const lenta = new Promise<Response>((r) => { contestar = r; });
+    servidor({ [PEDIDO]: [200, pedido(null)], [ESTADO]: [200, { version: "v1" }] });
+    const normal = window.fetch;
+    vi.stubGlobal("fetch", (ruta: string, o: RequestInit = {}) => (`${o.method ?? "GET"} ${ruta}` === COBRAR ? lenta : normal(ruta, o)));
+    await abrir();
+    return (estado: number, cuerpo: unknown) => act(async () => {
+      contestar(new Response(JSON.stringify(cuerpo), { status: estado, headers: { "Content-Type": "application/json" } }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  };
+  const espera = () => screen.queryByText("Generando tu código QR…");
+
+  test("la silueta ocupa el lugar del QR hasta que llega", async () => {
+    const contestar = await cobroLento();
+    fireEvent.click(screen.getByRole("button", { name: /^Pagar/ }));
+    expect(espera()).not.toBeNull();
+    const marco = document.querySelector(".qr")!;
+    expect(marco.querySelector(".hueso")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /Pagar|Generando/ })).toBeNull();
+    await contestar(200, pedido({}));
+    screen.getByTitle("Código QR CoDi para pagar");
+    expect(document.querySelector(".qr")).toBe(marco); // el mismo recuadro: la página no brinca
+    expect(document.querySelector(".hueso")).toBeNull();
+  });
+  test("si falla, regresa a las opciones con el motivo", async () => {
+    const contestar = await cobroLento();
+    fireEvent.click(screen.getByRole("button", { name: /^Pagar/ }));
+    await contestar(502, { detail: "pey no respondió" });
+    expect(espera()).toBeNull();
+    screen.getByText("pey no respondió");
+    screen.getByRole("button", { name: /^Pagar/ });
+  });
+  test("al celular dice que se está mandando, sin recuadro de QR", async () => {
+    usarTactil(true);
+    await cobroLento();
+    fireEvent.change(screen.getByLabelText(/Celular registrado/), { target: { value: "5512345678" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Pagar/ }));
+    screen.getByText("Mandando el cobro a tu celular…");
+    expect(document.querySelector(".hueso")).not.toBeNull();
+    expect(document.querySelector(".qr")).toBeNull();
+  });
+  test("al volver a abrir la página con el cobro a medias también se ve", async () => {
+    servidor({ [PEDIDO]: [200, pedido({ estado: "creando", qr_string: null })], [ESTADO]: [200, { version: "v1" }] });
+    await abrir();
+    expect(espera()).not.toBeNull();
+  });
+});
+
 describe("mientras espera el pago", () => {
   test("pregunta por la versión corta y solo pide el pedido si cambió", async () => {
     const s = servidor({ [PEDIDO]: [200, pedido({})], [ESTADO]: [200, { version: "v1" }] });

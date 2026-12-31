@@ -438,6 +438,22 @@ p, li { text-wrap: pretty; }
     linear-gradient(#000 0 0) bottom left / 28px 28px no-repeat, linear-gradient(#000 0 0) bottom right / 28px 28px no-repeat;
 }
 @keyframes aparecer-qr { from { opacity: 0; transform: scale(0.96); filter: blur(4px); } }
+.qr img, .qr svg { animation: aparecer 200ms var(--ease-out) both; }
+
+/* Silueta de lo que está por llegar. El brillo avisa que sigue trabajando */
+.hueso { position: relative; overflow: hidden; height: 0.9rem; border-radius: 6px; background: var(--arena-1); }
+.hueso::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 253 250 / 0.85), transparent);
+  animation: brillo 1.4s ease-in-out infinite;
+}
+.hueso-qr { width: 220px; height: 220px; }
+.huesos { display: grid; justify-items: center; gap: 0.55rem; margin: 1.1rem auto 0; max-width: 280px; }
+.huesos .hueso { width: 100%; }
+.huesos .corto { width: 60%; }
+@keyframes brillo { to { transform: translateX(100%); } }
+@keyframes respirar { 50% { opacity: 0.55; } }
+
 .instruccion { color: var(--gris); margin: 0.9rem auto 0; max-width: 26rem; font-size: 0.95rem; }
 .instrucciones { text-align: left; max-width: 420px; margin: 1rem auto 0; color: var(--gris); }
 
@@ -638,6 +654,8 @@ p, li { text-wrap: pretty; }
 @media (prefers-reduced-motion: reduce) {
   .entrada, .confirmacion, .qr, .etapa { animation-name: aparecer !important; animation-delay: 0ms !important; }
   .qr { filter: none; }
+  .hueso { animation: respirar 1.8s ease-in-out infinite; }
+  .hueso::after { display: none; }
   .barra-progreso div, .etapa.pagada::after, .barra { animation: none !important; }
   .etapa-marca, .confirmacion-icono, .exito-icono, .etapa.recien .etapa-marca { animation: none !important; }
   .dibujar path { animation: none !important; }
