@@ -1,18 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-
-async function sinErroresDeAccesibilidad(page: Page) {
-  // Las animaciones de entrada dejan el texto a medio aparecer y falsean el contraste
-  // Las que están dentro de un <details> cerrado no avanzan hasta que se abre
-  await page.evaluate(() => Promise.allSettled(document.getAnimations()
-    .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity && (a.effect as KeyframeEffect).target?.checkVisibility()).map((a) => a.finished)).then(() => undefined));
-  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
-  expect.soft(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
-}
-
-async function cabe(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-}
+import { cabe, sinErroresDeAccesibilidad } from "./ayudas";
 
 async function entrar(page: Page) {
   await page.goto("/#/negocio");
@@ -126,7 +113,7 @@ test("del pedido al pago y a la siguiente etapa", async ({ page, context, isMobi
   await page.getByRole("button", { name: /Solicitar pago de “Liquidación”/ }).click();
   await expect(page.getByText("por cobrar", { exact: true })).toBeVisible();
 
-  for (const vista of ["Pagos", "Pedidos", "Cuenta", "+ Nuevo pedido"]) {
+  for (const vista of ["Pagos", "Pedidos", "Diseño", "Cuenta", "+ Nuevo pedido"]) {
     await page.getByRole("link", { name: vista, exact: true }).click();
     await expect(page.getByRole("link", { name: vista, exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByText("Cargando…")).toHaveCount(0);

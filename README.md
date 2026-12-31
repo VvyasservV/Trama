@@ -104,6 +104,8 @@ stateDiagram-v2
 | Cada negocio usa su propia llave de pey | Trama nunca toca el dinero | Más pasos antes del primer cobro. La llave se pide después de registrarse, no antes |
 | Los pagos que no aplican se guardan | Ningún peso se pierde de vista | Hay que llevar las devoluciones |
 | Las etapas grandes se cobran en partes | Algunos bancos limitan cada operación CoDi | Más estados que cuidar |
+| Cada negocio diseña su página eligiendo de listas, sin escribir CSS | Una hoja de estilos ajena podría tapar el monto o cambiar a quién se le paga | Solo se puede lo que está en el catálogo |
+| El verde de lo pagado y el QR no se personalizan | El cliente reconoce igual un pago en cualquier negocio, y cualquier banco lee el código | Una marca verde o con QR de color no lo verá ahí |
 | Nunca se espera a pey con una transacción abierta | Si pey tarda, los demás siguen pudiendo pagar | Al volver hay que leer todo de nuevo |
 
 ## Estructura
@@ -112,6 +114,7 @@ stateDiagram-v2
 backend/
   app/pagos.py          pedidos, etapas, cobros, webhooks, idempotencia y expiración
   app/rep.py            datos de complementos de pago a partir de la factura PPD
+  app/marca.py          diseño de cada negocio: opciones permitidas e imágenes
   app/excel.py          exportación (pedidos, pagos CoDi, datos para REP)
   app/cfdi/parser.py    lectura segura de CFDI 3.3 y 4.0
   app/pey.py            cliente de la API de pey + simulador local
@@ -126,6 +129,7 @@ frontend/src/
   Demostracion.tsx      la página de pago con un servidor de mentira en el navegador (servidorDemo.ts)
   Cliente.tsx           página del pedido que ve el cliente
   Negocio.tsx           panel del negocio
+  marca/                diseño de cada negocio: editor, estilos listos, colores y vista previa
 ENTREGA.md              textos listos para el Portal del hackatón
 ```
 
@@ -244,7 +248,7 @@ Consultas a la base por vista, con 50 pedidos pagados en parte. `tests/test_cons
 - **Límites:** 10 intentos de contraseña cada 15 minutos por correo, 10 cobros sin pagar por hora en cada etapa y
   10 solicitudes por día a un mismo celular. También hay límites por IP para entrar y registrarse.
 - **Bitácora:** la pestaña Cuenta muestra cuándo se consultó una CLABE, se devolvió un pago, se
-  canceló un pedido o se cambió una llave.
+  canceló un pedido, se cambió una llave o el diseño.
 
 Para cambiar `FERNET_KEY` sin perder lo cifrado:
 
@@ -252,6 +256,19 @@ Para cambiar `FERNET_KEY` sin perder lo cifrado:
 2. Con esas mismas variables y la `DATABASE_URL` de producción, ejecuta `python -m app.rotar` desde `backend/`. Debe
    terminar con «0 sin leer».
 3. Quita `FERNET_KEYS_ANTERIORES` y despliega. Guarda la llave anterior mientras conserves respaldos hechos con ella.
+
+## Diseño de cada negocio
+
+En la pestaña **Diseño** el negocio cambia el aspecto de su página de pago: 14 estilos listos y, después, logo, foto,
+colores, letras, recuadros, botones, etapas, fondo, marca de agua, animaciones, pantalla de carga y textos. A un lado ve
+su página real con cobros simulados.
+
+- `opciones.json` es el catálogo. Una prueba revisa que coincida con lo que acepta `app/marca.py`. Para agregar una
+  opción hay que ponerla en los dos y escribir su regla en `esencia.css`.
+- Los colores que no se leen se avisan con un botón para arreglarlos; los tonos secundarios se ajustan solos.
+- Las imágenes (PNG, JPG o WebP de hasta 600 KB) se guardan en la base, porque el disco de Render gratis se borra en
+  cada despliegue. Las que dejan de usarse se eliminan. No se aceptan SVG, que pueden traer código.
+- Con «reducir movimiento» activado en el dispositivo se apagan las animaciones.
 
 ## Producción (dinero real)
 

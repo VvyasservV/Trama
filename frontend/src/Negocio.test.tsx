@@ -154,7 +154,7 @@ test("el menú tiene lo de diario y «Salir» está en Cuenta", async () => {
   const s = servidor({ ...conMetricas(), "GET /api/negocio/actividad": [200, []], "POST /api/negocio/salir": [200, {}] });
   abrir("");
   const menu = await screen.findByRole("navigation", { name: "Panel" });
-  expect(within(menu).getAllByRole("link").map((a) => a.textContent)).toEqual(["Resumen", "Pedidos", "Pagos", "Cuenta"]);
+  expect(within(menu).getAllByRole("link").map((a) => a.textContent)).toEqual(["Resumen", "Pedidos", "Pagos", "Diseño", "Cuenta"]);
   expect(screen.queryByRole("button", { name: "Cerrar sesión" })).toBeNull();
   fireEvent.click(within(menu).getByRole("link", { name: "Cuenta" }));
   fireEvent.click(await screen.findByRole("button", { name: "Cerrar sesión" }));

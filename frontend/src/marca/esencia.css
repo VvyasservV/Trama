@@ -1,0 +1,209 @@
+/* La página de pago con la marca del negocio. Cada opción llega como una clase e-clave-valor en <html>
+   (clasesDe en tema.ts). El primer valor de cada una no necesita regla: es el aspecto de siempre. */
+
+.marca-raiz { background: var(--fondo); transition: none; }
+.marca-raiz body { background: none; }
+.marca-raiz .encabezado-sitio { display: none; }
+.marca-raiz .pagina { max-width: 640px; }
+.marca-raiz .cliente { display: flow-root; }
+.marca-raiz :is(.boton-principal, .boton-secundario) { border-radius: var(--radio-boton); }
+.marca-raiz .boton-principal:not(:disabled) { background: var(--acento); color: var(--sobre-acento); box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.16); }
+.marca-raiz .boton-principal:hover:not(:disabled) { background: color-mix(in oklab, var(--acento) 88%, var(--contra)); }
+.marca-raiz .campo input { background: var(--blanco); }
+.marca-raiz .campo input:focus { box-shadow: 0 0 0 3px color-mix(in oklab, var(--verde) 22%, transparent); }
+.marca-raiz ::placeholder { color: var(--gris-claro); }
+.marca-raiz .enlace { text-decoration-color: currentColor; }
+.marca-raiz .confirmacion strong { color: inherit; }
+.marca-raiz :is(.etapa.pagada .etapa-marca, .confirmacion-icono, .exito-icono) { color: var(--sobre-exito); }
+.marca-raiz .hueso::after { background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--blanco) 80%, transparent), transparent); }
+.marca-raiz .pie { color: var(--gris); border-top-color: var(--borde); }
+/* El QR no se toca: negro sobre blanco, sin filtros y con su margen. */
+.marca-raiz .qr { background: #fff; }
+
+/* --- Letra --- */
+.marca-raiz :is(.marca-titulo, .cliente h1) { font-size: calc(clamp(1.35rem, 5vw, 2rem) * var(--escala-titulos, 1)); font-weight: 600; letter-spacing: var(--espacio-titulos); overflow-wrap: anywhere; }
+.marca-raiz .cliente h2 { font-family: var(--fuente-titulo); font-size: calc(1.2rem * var(--escala-titulos, 1)); letter-spacing: var(--espacio-titulos); }
+.marca-raiz.titulos-mayus :is(.marca-titulo, .cliente h1, .cliente h2) { text-transform: uppercase; }
+
+/* --- Encabezado: logo y foto --- */
+.marca-raiz { --logo: 56px; }
+.marca-raiz.e-logo_tamano-chico { --logo: 38px; }
+.marca-raiz.e-logo_tamano-grande { --logo: 88px; }
+.marca-raiz.e-logo_tamano-enorme { --logo: 136px; }
+.marca-encabezado { padding: 1.1rem 0 0.4rem; margin-bottom: 1rem; }
+.marca-encabezado:has(.marca-foto) { padding-top: 0; }
+.marca-nombre { display: flex; align-items: center; gap: 0.9rem; }
+.marca-nombre > div { display: grid; min-width: 0; color: var(--gris); font-size: 0.95rem; }
+.marca-titulo { font-family: var(--fuente-titulo); color: var(--nogal); line-height: 1.15; }
+.marca-logo { height: var(--logo); max-width: 60%; object-fit: contain; }
+.marca-raiz:is(.e-logo_forma-circulo, .e-logo_forma-cuadro) .marca-logo { width: var(--logo); flex: none; object-fit: cover; border-radius: 50%; }
+.marca-raiz.e-logo_forma-cuadro .marca-logo { border-radius: 22%; }
+.marca-raiz.e-logo_forma-placa .marca-logo { height: calc(var(--logo) + 18px); padding: 9px 14px; background: var(--blanco); border: 1px solid var(--borde); border-radius: var(--radio-chico); }
+.marca-raiz.e-alineado-centro .marca-nombre { flex-direction: column; text-align: center; }
+.marca-raiz.e-alineado-centro :is(.cliente > h1, .cliente > .meta) { text-align: center; }
+.marca-raiz.e-alineado-centro .marca-logo { max-width: 90%; }
+.marca-raiz.e-encabezado-banda .marca-nombre { margin-inline: -1rem; padding: 1.1rem 1rem; background: var(--acento); }
+.marca-raiz.e-encabezado-banda :is(.marca-titulo, .marca-nombre > div) { color: var(--sobre-acento); }
+.marca-raiz:is(.e-encabezado-marco, .e-encabezado-tarjeta) .marca-nombre { padding: 1rem 1.1rem; border-radius: var(--radio); background: var(--blanco); }
+.marca-raiz.e-encabezado-marco .marca-nombre { border: 3px double var(--acento); }
+.marca-raiz.e-encabezado-tarjeta .marca-nombre { box-shadow: var(--sombra-2); }
+
+.marca-marco { margin-bottom: 1rem; }
+.marca-foto { display: block; width: 100%; height: clamp(110px, 30vw, 190px); object-fit: cover; }
+.marca-raiz:is(.e-foto_forma-ancha, .e-foto_forma-ola) .marca-marco { margin-inline: -1rem; }
+.marca-raiz:is(.e-foto_forma-redondeada, .e-foto_forma-arco, .e-foto_forma-hoja, .e-foto_forma-ovalo, .e-foto_forma-boleto) .marca-marco { padding-top: 1rem; }
+.marca-raiz.e-foto_forma-redondeada .marca-foto { border-radius: var(--radio); }
+.marca-raiz.e-foto_forma-arco .marca-foto { width: min(230px, 70%); height: 190px; margin-inline: auto; border-radius: 999px 999px 12px 12px; }
+.marca-raiz.e-foto_forma-hoja .marca-foto { border-radius: 90px 12px 90px 12px; }
+.marca-raiz.e-foto_forma-ovalo .marca-foto { width: min(320px, 92%); margin-inline: auto; border-radius: 50%; }
+.marca-raiz.e-foto_forma-boleto .marca-foto { --m: radial-gradient(circle 13px at 0 50%, transparent 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 13px at 100% 50%, transparent 97%, #000) right / 51% 100% no-repeat; border-radius: 6px; -webkit-mask: var(--m); mask: var(--m); }
+.marca-raiz.e-foto_forma-ola .marca-foto { --m: radial-gradient(circle 13px at 50% calc(100% - 13px), #000 97%, transparent) 50% 0 / 26px 100% repeat-x, linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 13px) no-repeat; -webkit-mask: var(--m); mask: var(--m); }
+.marca-raiz.e-foto_marco-linea .marca-foto { border: 3px solid var(--acento); }
+.marca-raiz.e-foto_marco-doble .marca-foto { border: 6px double var(--acento); }
+.marca-raiz.e-foto_marco-polaroid .marca-foto { border: 9px solid #fff; border-bottom-width: 26px; border-radius: 2px; box-shadow: 0 6px 16px -4px rgb(0 0 0 / 35%); rotate: -1.2deg; }
+.marca-raiz.e-foto_marco-desfasado .marca-foto { box-shadow: 8px 8px 0 var(--acento); }
+.marca-raiz.e-foto_marco-desfasado .marca-marco { padding: 0 8px 8px 0; }
+.marca-raiz.e-foto_filtro-calido .marca-foto { filter: sepia(0.22) saturate(1.25) brightness(1.03); }
+.marca-raiz.e-foto_filtro-vivo .marca-foto { filter: saturate(1.45) contrast(1.06); }
+.marca-raiz.e-foto_filtro-suave .marca-foto { filter: saturate(0.75) brightness(1.06); }
+.marca-raiz.e-foto_filtro-sepia .marca-foto { filter: sepia(0.75); }
+.marca-raiz.e-foto_filtro-blanco_negro .marca-foto { filter: grayscale(1) contrast(1.08); }
+.marca-raiz.e-foto_gesto-acercar .marca-foto { animation: m-acercar calc(1.6s * var(--vel)) var(--ease-out) both; }
+.marca-raiz.e-foto_gesto-respirar .marca-foto { animation: m-respirar calc(6s * var(--vel)) ease-in-out infinite; }
+@keyframes m-acercar { from { transform: scale(0.94); } }
+@keyframes m-respirar { 50% { transform: scale(1.025); } }
+
+/* --- Adorno de los títulos --- */
+.marca-raiz.e-titulo_adorno-linea .cliente h2 { padding-bottom: 0.3rem; background: linear-gradient(var(--acento) 0 0) 0 100% / 2.6rem 3px no-repeat; }
+.marca-raiz.e-titulo_adorno-onda .cliente h2 { text-decoration: underline wavy var(--acento) 2px; text-underline-offset: 6px; padding-bottom: 6px; }
+.marca-raiz.e-titulo_adorno-puntos .cliente h2 { width: fit-content; padding-bottom: 0.35rem; border-bottom: 4px dotted var(--acento); }
+.marca-raiz.e-titulo_adorno-rombos .cliente h2::before { content: "◆ " / ""; color: var(--verde); font-size: 0.6em; vertical-align: 0.2em; }
+.marca-raiz.e-titulo_adorno-rombos .cliente h2::after { content: " ◆" / ""; color: var(--verde); font-size: 0.6em; vertical-align: 0.2em; }
+.marca-raiz.e-titulo_adorno-marcador .cliente h2 { width: fit-content; background: linear-gradient(transparent 62%, color-mix(in oklab, var(--acento) 30%, transparent) 62% 94%, transparent 94%) 0 0 / 100% 1lh; }
+.marca-raiz.e-titulo_adorno-cinta .cliente h2 { width: fit-content; padding: 5px 26px 5px 12px; color: var(--sobre-acento); background: var(--acento); clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 50%, 100% 100%, 0 100%); }
+.marca-raiz .cliente .exito h2 { margin-inline: auto; }
+
+/* --- Recuadros --- */
+.marca-raiz .cliente .tarjeta { padding: calc(1.2rem * var(--espacio)); margin-top: calc(1rem * var(--espacio)); }
+.marca-raiz .etapa { padding-bottom: calc(1rem * var(--espacio)); }
+.marca-raiz.e-tarjeta-cristal :is(.tarjeta, .etapa-cuerpo) { background: color-mix(in oklab, var(--blanco) 80%, transparent); backdrop-filter: blur(14px) saturate(1.3); }
+.marca-raiz.e-tarjeta-contorno :is(.tarjeta, .etapa-cuerpo) { background: var(--fondo); border: 1.5px solid var(--tinta); box-shadow: none; }
+.marca-raiz.e-tarjeta-relieve :is(.tarjeta, .etapa-cuerpo) { border-color: transparent; box-shadow: 5px 5px 14px color-mix(in oklab, var(--tinta) 16%, transparent), -3px -3px 9px color-mix(in oklab, var(--blanco) 80%, transparent); }
+.marca-raiz.e-tarjeta-nota :is(.tarjeta, .etapa-cuerpo) { border-color: transparent; border-radius: 3px; box-shadow: 0 8px 18px -8px color-mix(in oklab, var(--tinta) 45%, transparent); }
+.marca-raiz.e-tarjeta-nota :is(.tarjeta:not(.toca-pagar), .etapa:nth-child(odd) .etapa-cuerpo) { rotate: -0.5deg; }
+.marca-raiz.e-tarjeta-nota .etapa:nth-child(even) .etapa-cuerpo { rotate: 0.5deg; }
+.marca-raiz.e-tarjeta-boleto .cliente > .tarjeta { --m: radial-gradient(circle 10px at 0 50%, transparent 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 10px at 100% 50%, transparent 97%, #000) right / 51% 100% no-repeat; padding-inline: 1.5rem; border: 0; -webkit-mask: var(--m); mask: var(--m); }
+.marca-raiz.e-tarjeta-sin_fondo :is(.tarjeta, .etapa-cuerpo) { background: none; border-width: 0 0 1px; border-radius: 0; box-shadow: none; padding-inline: 0; }
+.marca-raiz.e-tarjeta-sin_fondo .etapa-cuerpo { padding-top: 0.35rem; }
+
+/* --- Botones y campos --- */
+.marca-raiz.e-boton_forma-pildora { --radio-boton: 999px !important; }
+.marca-raiz.e-boton_forma-recto { --radio-boton: 3px !important; }
+.marca-raiz.e-boton_forma-hoja { --radio-boton: 24px 6px !important; }
+.marca-raiz.e-boton_forma-cortado .boton-principal { border-radius: 0; clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px); }
+.marca-raiz.e-boton_forma-cortado .boton-principal:focus-visible { outline: 3px solid var(--sobre-acento); outline-offset: -7px; }
+.marca-raiz.e-boton_estilo-plano .boton-principal:not(:disabled) { box-shadow: none; }
+.marca-raiz.e-boton_estilo-relieve .boton-principal:not(:disabled) { box-shadow: inset 0 -5px 0 color-mix(in oklab, var(--acento) 70%, var(--contra)); padding-bottom: 1.05rem; }
+.marca-raiz.e-boton_estilo-degradado .boton-principal:not(:disabled) { background: linear-gradient(135deg, var(--acento), color-mix(in oklab, var(--acento) 74%, var(--contra))); box-shadow: none; }
+.marca-raiz.e-boton_estilo-brillante .boton-principal:not(:disabled) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 55%), inset 0 0 0 1px rgb(255 255 255 / 18%), 0 8px 20px -10px var(--acento); }
+.marca-raiz.e-campo-linea .campo input { border-width: 0 0 2px; border-color: var(--gris); border-radius: 0; background: transparent; padding-inline: 0.25rem; }
+.marca-raiz.e-campo-relleno .campo input { border-color: transparent; background: var(--fondo-hundido); }
+
+/* --- Etapas y avance --- */
+.marca-raiz.e-paso_forma-cuadro :is(.etapa-marca, .etapa-marca::after) { border-radius: 9px; }
+.marca-raiz.e-paso_forma-gota :is(.etapa-marca, .etapa-marca::after) { border-radius: 50% 50% 50% 7px; }
+.marca-raiz:is(.e-paso_forma-rombo, .e-paso_forma-hexagono) .etapa-marca { border: 0; border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); scale: 1.18; background: var(--arena-2); color: var(--tinta); }
+.marca-raiz.e-paso_forma-hexagono .etapa-marca { clip-path: polygon(50% 0, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%); }
+.marca-raiz:is(.e-paso_forma-rombo, .e-paso_forma-hexagono) .por_cobrar .etapa-marca { background: var(--acento); color: var(--sobre-acento); }
+.marca-raiz:is(.e-paso_forma-rombo, .e-paso_forma-hexagono) .pagada .etapa-marca { background: var(--exito); color: var(--sobre-exito); }
+.marca-raiz.e-paso_linea-punteada .etapa::before, .marca-raiz.e-paso_linea-punteada .etapa.pagada::after { background: none; border-left: 3px dotted var(--borde-fuerte); border-radius: 0; }
+.marca-raiz.e-paso_linea-punteada .etapa.pagada::after { border-left-color: var(--exito); }
+.marca-raiz.e-paso_linea-ninguna .etapa::before, .marca-raiz.e-paso_linea-ninguna .etapa.pagada::after { display: none; }
+.marca-raiz .barra-progreso { position: relative; }
+.marca-raiz.e-barra-delgada .barra-progreso { height: 4px; }
+.marca-raiz.e-barra-gruesa .barra-progreso { height: 20px; border-radius: var(--radio-chico); }
+.marca-raiz.e-barra-gruesa .barra-progreso div { border-radius: 0; }
+.marca-raiz.e-barra-rayas .barra-progreso { height: 14px; }
+.marca-raiz.e-barra-rayas .barra-progreso::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(-45deg, rgb(255 255 255 / 26%) 0 8px, transparent 8px 16px); }
+.marca-raiz.e-barra-pasos .barra-progreso { height: 12px; border-radius: 3px; --t: calc(100% / var(--pasos, 3)); --m: repeating-linear-gradient(90deg, #000 0 calc(var(--t) - 5px), transparent 0 var(--t)); -webkit-mask: var(--m); mask: var(--m); }
+
+/* --- Marco del QR: siempre por fuera de su margen blanco --- */
+.marca-raiz:is(.e-qr_marco-linea, .e-qr_marco-doble, .e-qr_marco-sello) .qr::before { -webkit-mask: none; mask: none; }
+.marca-raiz.e-qr_marco-doble .qr::before { border: 6px double var(--verde); inset: -10px; border-radius: 26px; }
+.marca-raiz.e-qr_marco-sello .qr::before { border: 6px dotted var(--verde); inset: -10px; border-radius: 6px; }
+.marca-raiz.e-qr_marco-ninguno .qr::before { display: none; }
+
+/* --- Bienvenida: un segundo, una vez por visita y sin recibir toques --- */
+.bienvenida { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 30px; pointer-events: none; background: var(--acento); color: var(--sobre-acento); text-align: center; animation: m-hola 1.3s var(--ease-out) both; }
+.bienvenida img { max-width: min(60%, 240px); max-height: 34%; animation: m-crecer 0.4s var(--ease-out); }
+.bienvenida span { font-family: var(--fuente-titulo); font-size: clamp(2.2rem, 11vw, 4rem); line-height: 1.1; animation: m-crecer 0.4s var(--ease-out); }
+.e-bienvenida-logo .bienvenida { background: var(--fondo); color: var(--nogal); }
+.e-bienvenida-cortina .bienvenida { animation-name: m-cortina; }
+.e-bienvenida-circulo .bienvenida { animation-name: m-circulo; }
+.e-bienvenida-persiana .bienvenida { animation-name: m-persiana; }
+@keyframes m-hola { 0%, 65% { opacity: 1; visibility: visible; } to { opacity: 0; visibility: hidden; } }
+@keyframes m-cortina { 0%, 60% { transform: none; visibility: visible; } to { transform: translateY(-101%); visibility: hidden; } }
+@keyframes m-circulo { 0%, 60% { clip-path: circle(100%); visibility: visible; } to { clip-path: circle(0%); visibility: hidden; } }
+@keyframes m-persiana { 0%, 60% { clip-path: inset(0); visibility: visible; } to { clip-path: inset(0 50%); visibility: hidden; } }
+
+/* --- Espera --- */
+.espera { display: grid; justify-items: center; padding-top: 3rem; }
+.espera .cargando { padding: 1rem 0 3rem; }
+.espera:not(:has(.espera-dibujo)) { padding-top: 0; }
+.espera:not(:has(.espera-dibujo)) .cargando { padding: 3rem 0; }
+.cobro .espera, .cobro .espera .cargando { padding: 0.6rem 0; }
+.espera-dibujo { position: relative; display: flex; align-items: center; justify-content: center; gap: 9px; }
+.espera-dibujo i { display: none; }
+.espera-dibujo i:nth-child(2) { animation-delay: 0.14s !important; }
+.espera-dibujo i:nth-child(3) { animation-delay: 0.28s !important; }
+.espera-dibujo img { width: 96px; height: 96px; object-fit: contain; animation: m-latido 1.2s ease-in-out infinite; }
+.e-carga-circulo .espera-dibujo { width: 40px; height: 40px; border: 4px solid var(--borde-fuerte); border-top-color: var(--verde); border-radius: 99px; animation: m-girar 0.8s linear infinite; }
+:is(.e-carga-puntos, .e-carga-logo) .espera-dibujo i { display: block; width: 13px; height: 13px; border-radius: 99px; background: var(--verde); animation: m-salto 0.9s ease-in-out infinite; }
+.e-carga-barra .espera-dibujo { width: 180px; height: 7px; border-radius: 99px; overflow: hidden; background: var(--borde-fuerte); }
+.e-carga-barra .espera-dibujo i:first-child { display: block; position: absolute; inset: 0 60% 0 0; border-radius: 99px; background: var(--verde); animation: m-barra 1.1s ease-in-out infinite; }
+/* Hilos parados y tres pasadas de hilo que los cruzan. */
+.e-carga-telar .espera-dibujo { width: 104px; height: 60px; flex-direction: column; gap: 9px; background: repeating-linear-gradient(90deg, var(--borde-fuerte) 0 3px, transparent 3px 11px); }
+.e-carga-telar .espera-dibujo i { display: block; width: 100%; height: 8px; border-radius: 9px; background: var(--verde); transform-origin: left; animation: m-pasada 1.5s ease-in-out infinite; }
+.e-carga-telar .espera-dibujo i:nth-child(2) { transform-origin: right; }
+@keyframes m-girar { to { transform: rotate(360deg); } }
+@keyframes m-salto { 40% { transform: translateY(-13px); } 80% { transform: none; } }
+@keyframes m-barra { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+@keyframes m-latido { 50% { transform: scale(1.09); } }
+@keyframes m-pasada { 0% { transform: scaleX(0); } 55%, 80% { transform: none; opacity: 1; } to { opacity: 0; } }
+.marca-raiz.e-silueta-latido .hueso::after { display: none; }
+.marca-raiz.e-silueta-latido .hueso { animation: respirar 1.3s ease-in-out infinite; }
+.marca-raiz.e-silueta-ola .hueso::after { background: linear-gradient(115deg, transparent 20%, color-mix(in oklab, var(--acento) 38%, transparent) 50%, transparent 80%); }
+
+/* --- Al abrir la página --- */
+.marca-raiz.a-entrada-ninguna :is(.entrada, .etapa) { animation: none !important; }
+.marca-raiz:is(.a-entrada-deslizar, .a-entrada-crecer, .a-entrada-rebote, .a-entrada-enfocar, .a-entrada-abrir) .cliente > * { animation: m-deslizar calc(0.45s * var(--vel)) var(--ease-out) both; }
+.marca-raiz.a-entrada-crecer .cliente > * { animation-name: m-crecer; }
+.marca-raiz.a-entrada-rebote .cliente > * { animation: m-subir calc(0.6s * var(--vel)) cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.marca-raiz.a-entrada-enfocar .cliente > * { animation-name: m-enfocar; }
+.marca-raiz.a-entrada-abrir .cliente > * { animation-name: m-abrir; }
+.marca-raiz .cliente > :nth-child(3) { animation-delay: calc(0.05s * var(--vel)); }
+.marca-raiz .cliente > :nth-child(n + 4) { animation-delay: calc(0.1s * var(--vel)); }
+@keyframes m-deslizar { from { opacity: 0; transform: translateX(-20px); } }
+@keyframes m-crecer { from { opacity: 0; transform: scale(0.94); } }
+@keyframes m-subir { from { opacity: 0; transform: translateY(24px); } }
+@keyframes m-enfocar { from { opacity: 0; filter: blur(8px); } }
+@keyframes m-abrir { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+
+/* --- Botón de pagar --- */
+.marca-raiz.a-boton-pulso .boton-principal:not(:disabled) { animation: m-pulso calc(2.2s * var(--vel)) ease-in-out infinite; }
+.marca-raiz.a-boton-flotar .boton-principal:not(:disabled) { animation: m-flotar calc(3s * var(--vel)) ease-in-out infinite; }
+.marca-raiz.a-boton-brillo .boton-principal { position: relative; overflow: hidden; }
+.marca-raiz.a-boton-brillo .boton-principal:not(:disabled)::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgb(255 255 255 / 30%) 50%, transparent 65%); animation: m-barrido calc(2.8s * var(--vel)) ease-in-out infinite; pointer-events: none; }
+@keyframes m-pulso { 50% { transform: scale(1.025); } }
+@keyframes m-flotar { 50% { transform: translateY(-4px); } }
+@keyframes m-barrido { from { transform: translateX(-120%); } 60%, to { transform: translateX(120%); } }
+
+.marca-pie { margin: 1.6rem 0 0; text-align: center; color: var(--gris); white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Con movimiento reducido todo se queda quieto; la espera solo cambia de intensidad. */
+@media (prefers-reduced-motion: reduce) {
+  .bienvenida { display: none; }
+  .marca-raiz :is(.marca-foto, .cliente > *, .boton-principal, .boton-principal::after) { animation: none !important; }
+  .marca-raiz .boton-principal::after { display: none; }
+  .espera-dibujo, .espera-dibujo :is(i, img) { animation: respirar 1.8s ease-in-out infinite !important; }
+}

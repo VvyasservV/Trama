@@ -34,12 +34,13 @@ from .cuentas import (
 )
 from .db import (
     CERO, Auditoria, Cobro, CorridaConciliacion, Devolucion, Etapa, Factura, Limite, Negocio, Pago, PagoSinAsignar,
-    Pedido, Sesion, ahora, crear_motor, sesiones_async,
+    Imagen, Pedido, Sesion, ahora, crear_motor, sesiones_async,
 )
 from .devoluciones import clabe_ya_no_hace_falta, deshacer_devolucion, registrar_devolucion, se_puede_deshacer
 from .errores import LimiteError, NoAplica, NoDisponible, TramaError
 from .excel import exportar
 from .limites import HORA, MINUTO, clave_limite, contar
+from .marca import Marca, guardar_imagen, guardar_marca, marca_de, quitar_marca
 from .metricas import calcular as calcular_metricas
 from .pagos import (
     MAX_COMPROBAR, EtapaIn, agregar_nota, bloquear_pedido, crear_cobro, crear_pedido,
@@ -405,6 +406,9 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         db.refresh(p)
         return avisos
 
+    def para_el_cliente(db, p: Pedido) -> dict:
+        return {**_pedido_json(p, cfg, publico=True), "marca": marca_de(db, p.negocio_id)}
+
     # ----- público
     @app.get("/api/config")
     def config_publica():
@@ -417,7 +421,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         with estado.SesionAsync() as db:
             p = por_token(db, token)
             await refrescar(db, p)
-            return _pedido_json(p, cfg, publico=True)
+            return para_el_cliente(db, p)
 
     @app.get("/api/p/{token}/estado")
     async def version_del_pedido(token: str):
@@ -426,6 +430,14 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             p = por_token(db, token, con_cobros.options(*SIN_QR))
             await refrescar(db, p)
             return {"version": _version(p)}
+
+    @app.get("/api/imagenes/{imagen_id}")
+    def ver_imagen(imagen_id: str, db=Depends(db_dep)):
+        img = db.get(Imagen, imagen_id)
+        if not img:
+            raise HTTPException(404, "No existe esa imagen")
+        # Cada subida es una dirección nueva, así que nunca cambian
+        return Response(img.datos, media_type=img.tipo, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
     @app.post("/api/p/{token}/etapas/{orden}/comprobar")
     async def comprobar_pago(token: str, orden: int):
@@ -441,7 +453,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
                 if not await revisar_cobro(db, estado.pey_de(p.negocio), estado.cifrador, cobro, forzar=True):
                     raise NoDisponible("No pudimos consultar tu pago. Si ya pagaste, se registra solo en unos minutos.")
                 db.refresh(p)
-            return _pedido_json(p, cfg, publico=True)
+            return para_el_cliente(db, p)
 
     @app.post("/api/p/{token}/etapas/{orden}/cobro")
     async def pagar_etapa(token: str, orden: int, datos: CobroEntrada):
@@ -450,7 +462,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             await crear_cobro(db, estado.pey_de(p.negocio), cfg, etapa_de(p, orden), datos.metodo, datos.telefono,
                               datos.reemplazar)
             db.refresh(p)
-            return _pedido_json(p, cfg, publico=True)
+            return para_el_cliente(db, p)
 
     @app.post("/api/p/{token}/demo/avanzar")
     def demo_avanzar(token: str, db=Depends(db_dep)):
@@ -464,7 +476,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         nota = {2: "La mesa ya está armada; falta el acabado.", 3: "La mesa está lista para entregar."}
         habilitar_etapa(db, p, siguiente.orden, nota.get(siguiente.orden, ""))
         db.refresh(p)
-        return _pedido_json(p, cfg, publico=True)
+        return para_el_cliente(db, p)
 
     @app.post("/api/webhooks/pey")
     async def webhook_pey(request: Request):
@@ -593,6 +605,32 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         anotar(db, cuenta, "RFC cambiado", rfc)
         db.commit()
         return {"ok": True}
+
+    @app.get("/api/negocio/marca")
+    def ver_marca(cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        return marca_de(db, cuenta.id) or Marca().publica()
+
+    @app.put("/api/negocio/marca")
+    def cambiar_marca(datos: Marca, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        marca = guardar_marca(db, cuenta.id, datos)
+        anotar(db, cuenta, "diseño cambiado")
+        db.commit()
+        return marca
+
+    @app.delete("/api/negocio/marca")
+    def volver_al_diseno_base(cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        quitar_marca(db, cuenta.id)
+        anotar(db, cuenta, "diseño quitado")
+        db.commit()
+        return {"ok": True}
+
+    @app.post("/api/negocio/imagenes", status_code=201)
+    async def subir_imagen(request: Request, cuenta: Cuenta = Depends(negocio_dep)):
+        datos = await request.body()  # TopeDeCuerpo ya revisó el tamaño
+        with estado.SesionAsync() as db:
+            url = guardar_imagen(db, cuenta.id, request.headers.get("content-type", ""), datos)
+            db.commit()
+        return {"url": url}
 
     async def conciliar_antes_de_cambiar(negocio: Negocio) -> None:
         """Con la llave nueva ya no se podrá preguntar por los cobros de la anterior."""

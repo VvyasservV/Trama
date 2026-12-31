@@ -1,0 +1,373 @@
+{
+ "general": {
+  "radio": {
+   "titulo": "Esquinas",
+   "seccion": "recuadros",
+   "opciones": {
+    "redondo": "Redondas",
+    "recto": "Rectas",
+    "suave": "Suaves",
+    "pildora": "Muy redondas"
+   }
+  }
+ },
+ "estilo": {
+  "encabezado": {
+   "titulo": "Encabezado",
+   "seccion": "logo",
+   "opciones": {
+    "sencillo": "Sencillo",
+    "banda": "Banda de color",
+    "marco": "Marco doble",
+    "tarjeta": "Recuadro"
+   }
+  },
+  "alineado": {
+   "titulo": "Acomodo",
+   "seccion": "logo",
+   "opciones": {
+    "izquierda": "A la izquierda",
+    "centro": "Centrado"
+   }
+  },
+  "logo_forma": {
+   "titulo": "Forma del logo",
+   "seccion": "logo",
+   "opciones": {
+    "libre": "Como es",
+    "circulo": "Círculo",
+    "cuadro": "Cuadro suave",
+    "placa": "Sobre una placa"
+   }
+  },
+  "logo_tamano": {
+   "titulo": "Tamaño del logo",
+   "seccion": "logo",
+   "opciones": {
+    "medio": "Medio",
+    "chico": "Chico",
+    "grande": "Grande",
+    "enorme": "Enorme"
+   }
+  },
+  "foto_forma": {
+   "titulo": "Forma de la foto",
+   "seccion": "logo",
+   "opciones": {
+    "ancha": "De lado a lado",
+    "redondeada": "Redondeada",
+    "arco": "Arco",
+    "hoja": "Hoja",
+    "ovalo": "Óvalo",
+    "boleto": "Boleto",
+    "ola": "Orilla ondulada"
+   }
+  },
+  "foto_marco": {
+   "titulo": "Marco de la foto",
+   "seccion": "logo",
+   "opciones": {
+    "ninguno": "Sin marco",
+    "linea": "Línea",
+    "doble": "Doble",
+    "polaroid": "Polaroid",
+    "desfasado": "Sombra de color"
+   }
+  },
+  "foto_filtro": {
+   "titulo": "Filtro de la foto",
+   "seccion": "logo",
+   "opciones": {
+    "ninguno": "Original",
+    "calido": "Cálido",
+    "vivo": "Vivo",
+    "suave": "Suave",
+    "sepia": "Sepia",
+    "blanco_negro": "Blanco y negro"
+   }
+  },
+  "foto_gesto": {
+   "titulo": "Movimiento de la foto",
+   "seccion": "logo",
+   "opciones": {
+    "ninguno": "Quieta",
+    "acercar": "Se acerca al abrir",
+    "respirar": "Respira"
+   }
+  },
+  "titulo_adorno": {
+   "titulo": "Adorno de los títulos",
+   "seccion": "letra",
+   "opciones": {
+    "ninguno": "Sin adorno",
+    "linea": "Línea",
+    "onda": "Onda",
+    "puntos": "Puntos",
+    "rombos": "Rombos",
+    "marcador": "Marcador",
+    "cinta": "Cinta"
+   }
+  },
+  "tarjeta": {
+   "titulo": "Material de los recuadros",
+   "seccion": "recuadros",
+   "opciones": {
+    "solida": "Sólido",
+    "cristal": "Cristal",
+    "contorno": "Solo contorno",
+    "relieve": "En relieve",
+    "nota": "Nota de papel",
+    "boleto": "Boleto",
+    "sin_fondo": "Sin fondo"
+   }
+  },
+  "sombra": {
+   "titulo": "Sombra",
+   "seccion": "recuadros",
+   "opciones": {
+    "suave": "Suave",
+    "ninguna": "Sin sombra",
+    "marcada": "Marcada"
+   }
+  },
+  "espacio": {
+   "titulo": "Espacio",
+   "seccion": "recuadros",
+   "opciones": {
+    "normal": "Normal",
+    "apretado": "Apretado",
+    "amplio": "Amplio"
+   }
+  },
+  "boton_forma": {
+   "titulo": "Forma del botón",
+   "seccion": "botones",
+   "opciones": {
+    "auto": "Según las esquinas",
+    "pildora": "Píldora",
+    "recto": "Recto",
+    "cortado": "Esquinas cortadas",
+    "hoja": "Hoja"
+   }
+  },
+  "boton_estilo": {
+   "titulo": "Acabado del botón",
+   "seccion": "botones",
+   "opciones": {
+    "hundible": "Se hunde",
+    "plano": "Plano",
+    "relieve": "Con volumen",
+    "degradado": "Degradado",
+    "brillante": "Brillante"
+   }
+  },
+  "campo": {
+   "titulo": "Campos para escribir",
+   "seccion": "botones",
+   "opciones": {
+    "caja": "Caja",
+    "linea": "Línea",
+    "relleno": "Relleno"
+   }
+  },
+  "paso_forma": {
+   "titulo": "Forma de las etapas",
+   "seccion": "pasos",
+   "opciones": {
+    "circulo": "Círculo",
+    "cuadro": "Cuadro",
+    "rombo": "Rombo",
+    "hexagono": "Hexágono",
+    "gota": "Gota"
+   }
+  },
+  "paso_linea": {
+   "titulo": "Línea entre etapas",
+   "seccion": "pasos",
+   "opciones": {
+    "solida": "Continua",
+    "punteada": "Punteada",
+    "ninguna": "Sin línea"
+   }
+  },
+  "barra": {
+   "titulo": "Barra de lo pagado",
+   "seccion": "pasos",
+   "opciones": {
+    "normal": "Normal",
+    "delgada": "Delgada",
+    "gruesa": "Gruesa",
+    "rayas": "Con rayas",
+    "pasos": "En tramos"
+   }
+  },
+  "qr_marco": {
+   "titulo": "Marco del QR",
+   "seccion": "qr",
+   "vista": "qr",
+   "opciones": {
+    "esquinas": "Esquinas",
+    "linea": "Línea",
+    "doble": "Doble",
+    "sello": "Sello",
+    "ninguno": "Sin marco"
+   }
+  },
+  "bienvenida": {
+   "titulo": "Bienvenida al abrir el enlace",
+   "seccion": "carga",
+   "vista": "bienvenida",
+   "opciones": {
+    "ninguna": "Sin bienvenida",
+    "logo": "Logo que se desvanece",
+    "cortina": "Cortina",
+    "circulo": "Círculo que se cierra",
+    "persiana": "Persiana"
+   }
+  },
+  "carga": {
+   "titulo": "Mientras carga",
+   "seccion": "carga",
+   "vista": "carga",
+   "opciones": {
+    "texto": "Solo texto",
+    "circulo": "Círculo",
+    "puntos": "Puntos que saltan",
+    "barra": "Barra",
+    "logo": "Tu logo late",
+    "telar": "Telar"
+   }
+  },
+  "silueta": {
+   "titulo": "Mientras se prepara el QR",
+   "seccion": "carga",
+   "vista": "carga",
+   "opciones": {
+    "brillo": "Brillo",
+    "latido": "Latido",
+    "ola": "Ola de tu color"
+   }
+  }
+ },
+ "animaciones": {
+  "entrada": {
+   "titulo": "Al abrir la página",
+   "seccion": "animaciones",
+   "opciones": {
+    "suave": "Aparecer",
+    "ninguna": "Sin animación",
+    "deslizar": "Deslizar",
+    "crecer": "Crecer",
+    "rebote": "Rebote",
+    "enfocar": "Enfocar",
+    "abrir": "Abrir"
+   }
+  },
+  "boton": {
+   "titulo": "Botón de pagar",
+   "seccion": "animaciones",
+   "opciones": {
+    "ninguna": "Quieto",
+    "pulso": "Late",
+    "flotar": "Flota",
+    "brillo": "Brilla"
+   }
+  },
+  "fondo": {
+   "titulo": "Fondo animado",
+   "seccion": "animaciones",
+   "opciones": {
+    "ninguna": "Quieto",
+    "degradado_vivo": "Colores en movimiento",
+    "burbujas": "Burbujas",
+    "destellos": "Destellos",
+    "petalos": "Pétalos",
+    "emoji": "Emoji"
+   }
+  },
+  "festejo": {
+   "titulo": "Cuando llega un pago",
+   "seccion": "animaciones",
+   "vista": "festejo",
+   "opciones": {
+    "ninguna": "Nada",
+    "confeti": "Confeti",
+    "chispas": "Chispas",
+    "globos": "Globos",
+    "emoji": "Lluvia de emoji",
+    "logo": "Lluvia de tu logo"
+   }
+  },
+  "velocidad": {
+   "titulo": "Velocidad",
+   "seccion": "animaciones",
+   "opciones": {
+    "normal": "Normal",
+    "lenta": "Lenta",
+    "rapida": "Rápida"
+   }
+  }
+ },
+ "fondo": {
+  "degradado": {
+   "titulo": "Degradado con tus colores",
+   "seccion": "fondo",
+   "opciones": {
+    "ninguno": "Sin degradado",
+    "diagonal": "Diagonal",
+    "radial": "Luz de arriba",
+    "amanecer": "Amanecer"
+   }
+  },
+  "patron": {
+   "titulo": "Dibujo del fondo",
+   "seccion": "fondo",
+   "opciones": {
+    "ninguno": "Liso",
+    "puntos": "Puntos",
+    "lineas": "Líneas",
+    "cuadricula": "Cuadrícula",
+    "papel": "Papel",
+    "mantel": "Mantel",
+    "azulejo": "Azulejo",
+    "ondas": "Ondas",
+    "zigzag": "Zigzag",
+    "rombos": "Rombos",
+    "ladrillos": "Ladrillos",
+    "rayas": "Rayas",
+    "confeti": "Confeti",
+    "tejido": "Tejido"
+   }
+  },
+  "patron_color": {
+   "titulo": "Color del dibujo",
+   "seccion": "fondo",
+   "opciones": {
+    "tinta": "Del texto",
+    "acento": "Tu color",
+    "secundario": "Tu segundo color"
+   }
+  }
+ },
+ "marca_agua": {
+  "tipo": {
+   "titulo": "Marca de agua",
+   "seccion": "agua",
+   "opciones": {
+    "ninguna": "Sin marca de agua",
+    "logo": "Tu logo",
+    "texto": "Un texto",
+    "imagen": "Otra imagen"
+   }
+  },
+  "acomodo": {
+   "titulo": "Acomodo",
+   "seccion": "agua",
+   "opciones": {
+    "mosaico": "Repetida",
+    "centro": "Una al centro",
+    "esquina": "En la esquina"
+   }
+  }
+ }
+}

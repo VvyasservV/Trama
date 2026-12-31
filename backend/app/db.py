@@ -1,6 +1,7 @@
 """Modelos de base de datos (SQLite en local, Postgres en producción)."""
 from __future__ import annotations
 
+import secrets
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -8,7 +9,7 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, create_engine, false,
+    JSON, Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint, create_engine, false,
     text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
@@ -280,6 +281,23 @@ class Auditoria(Base):
     negocio_id: Mapped[int | None] = mapped_column(ForeignKey("negocios.id"), nullable=True, index=True)
     accion: Mapped[str] = mapped_column(String(40))
     objeto: Mapped[str] = mapped_column(String(80), default="")
+
+
+class MarcaNegocio(Base):
+    """El aspecto de la página de pago. dueno es el id del negocio; 0 = negocio principal, que no tiene fila."""
+    __tablename__ = "marcas"
+    dueno: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    datos: Mapped[dict] = mapped_column(JSON)
+
+
+class Imagen(Base):
+    """Logo, foto o fondo. Viven en la base porque el disco de Render se borra en cada despliegue."""
+    __tablename__ = "imagenes"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: secrets.token_hex(16))
+    dueno: Mapped[int] = mapped_column(Integer, index=True)
+    tipo: Mapped[str] = mapped_column(String(20))
+    datos: Mapped[bytes] = mapped_column(LargeBinary)
+    creado: Mapped[datetime] = mapped_column(UTCDateTime, default=ahora)
 
 
 class EventoWebhook(Base):
