@@ -119,11 +119,14 @@ def test_webhook_de_negocio_sin_secreto(client):
     assert client.post("/api/webhooks/pey/1", content="{}").status_code == 404
 
 
-def test_live_pide_llave_y_la_guarda_cifrada(cfg, tmp_path):
-    vivo = create_app(cfg.model_copy(update={"pey_mode": "live", "pey_api_key": "k_principal",
-                                              "database_url": f"sqlite:///{tmp_path}/vivo.db"}))
+def en_vivo(cfg, tmp_path):
+    return create_app(cfg.model_copy(update={"pey_mode": "live", "pey_api_key": "k_principal",
+                                             "database_url": f"sqlite:///{tmp_path}/vivo.db"}))
+
+
+def test_live_guarda_la_llave_cifrada(cfg, tmp_path):
+    vivo = en_vivo(cfg, tmp_path)
     with TestClient(vivo) as c:
-        assert c.post("/api/negocios/registro", json=DATOS).status_code == 400
         assert c.post("/api/negocios/registro", json={**DATOS, "pey_api_key": "k_live_de_lupita"}).status_code == 200
         estado = vivo.state.estado
         with estado.Sesion() as db:
@@ -131,3 +134,24 @@ def test_live_pide_llave_y_la_guarda_cifrada(cfg, tmp_path):
             assert "k_live_de_lupita" not in n.pey_api_key_cifrada
             assert estado.cifrador.descifrar_texto(n.pey_api_key_cifrada) == "k_live_de_lupita"
             assert isinstance(estado.pey_de(n), PeyHttp) and estado.pey_de(n) is not estado.pey
+
+
+def test_live_sin_llave_prepara_pedidos_pero_no_cobra(cfg, tmp_path):
+    """El negocio nuevo puede conocer Trama antes de tramitar su llave. Nunca se cobra con la del taller."""
+    vivo = en_vivo(cfg, tmp_path)
+    with TestClient(vivo) as c:
+        lupita = registrar(c)
+        assert not c.get("/api/negocio/cuenta", headers=lupita).json()["llave_lista"]
+        p = c.post("/api/negocio/pedidos", json=MESA, headers=lupita).json()
+        assert p["puede_cobrar"] is False
+        assert c.get(f"/api/p/{p['token']}").json()["puede_cobrar"] is False
+        r = c.post(f"/api/p/{p['token']}/etapas/1/cobro", json={"metodo": "qr"})
+        assert r.status_code == 400 and "llave" in r.json()["detail"]
+        with vivo.state.estado.Sesion() as db:
+            assert db.query(Cobro).count() == 0
+        c.put("/api/negocio/cuenta/llave", json={"clave_actual": DATOS["clave"], "pey_api_key": "k_lupita"}, headers=lupita)
+        assert c.get(f"/api/p/{p['token']}").json()["puede_cobrar"] is True
+
+
+def test_el_taller_siempre_puede_cobrar(client):
+    assert client.get(f"/api/p/{nuevo_pedido(client)['token']}").json()["puede_cobrar"] is True

@@ -36,7 +36,7 @@ pago con la factura PPD del pedido, prepara los datos base de cada complemento d
 Cualquier negocio puede registrarse en Trama con su propia llave de pey y su propio secreto de
 webhook. Trama solo orquesta los cobros: no cobra a nombre de terceros, no concentra ni retiene
 fondos. El dinero va directo de la cuenta del cliente a la del negocio con CoDi, y Trama no
-cobra comisión por transacción. pey confirmó por escrito (Ramón Orraca, 8 de diciembre de 2026) que este
+cobra comisión por transacción. pey confirmó por escrito que este
 esquema "es correcto y cumple con las reglas" mientras cada negocio use su propia API key y el dinero
 no pase por nosotros. Un panel muestra lo cobrado y lo pendiente, cuánto tarda un cliente en pagar desde que
 le toca y cuánto habría costado cobrar con tarjeta.
@@ -75,17 +75,17 @@ https://youtu.be/4yJpd7WA1LE (2:30, incluye un cobro real de $1 con CoDi desde B
 
 6. Entra a https://trama-it3f.onrender.com/#/negocio con la contraseña **[NEGOCIO_TOKEN]**.
 7. En "Pedidos" abre el pedido de demostración: verás las etapas pagadas, la factura PPD de muestra
-   y la tabla con los datos de cada complemento de pago. En "Resumen", "Descargar Excel" baja
+   y la tabla con los datos de cada complemento de pago. En la lista de pedidos, "Exportar a Excel" baja
    pedidos, pagos CoDi y datos para REP.
 8. En "+ Nuevo pedido" puedes crear uno con las plantillas 30/40/30, 50/50 o pago único. Si una
    etapa rebasa $8,000, el sistema avisa que se cobrará en partes.
-9. "Resumen" muestra lo cobrado, lo pendiente, tiempos de pago y la comisión que se habría pagado
-   con tarjeta.
+9. "Resumen" muestra quién debe y qué sigue. En "Ver más números" están los tiempos de pago y la comisión
+   que se habría pagado con tarjeta.
 
 Notas:
 - Cada cobro vence a los 10 minutos; después se puede generar otro.
-- Si pagas dos veces el mismo QR, el segundo pago aparece en "Pagos" como "devolver"; escríbenos a
-  [tu correo] con la clave de rastreo y te lo regresamos por SPEI.
+- Si pagas dos veces el mismo QR, el segundo pago aparece en "Pagos" como "devolver"; escríbenos al
+  contacto del aviso de privacidad con la clave de rastreo y te lo regresamos por SPEI.
 - Pruebas automáticas: `cd backend && python -m pytest`. Cubren el flujo por etapas, cobros en
   partes, firma y duplicados de webhooks, pagos que no aplican, cobros vencidos, la demo y los
   datos de complementos de pago.

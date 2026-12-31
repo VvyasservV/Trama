@@ -7,18 +7,24 @@ from __future__ import annotations
 
 import logging
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
 log = logging.getLogger("trama.storage")
 
 
 class Cifrador:
-    def __init__(self, clave: str):
+    """Cifra con la clave actual y descifra también con las anteriores, para poder cambiarla (ver rotar.py)."""
+
+    def __init__(self, clave: str, anteriores: str = ""):
         if not clave:
             # Solo para desarrollo: lo cifrado no se puede leer después de reiniciar
             log.warning("FERNET_KEY vacía: uso una clave temporal (solo desarrollo)")
             clave = Fernet.generate_key().decode()
-        self._f = Fernet(clave.encode())
+        claves = [clave, *(c.strip() for c in anteriores.split(",") if c.strip())]
+        self._f = MultiFernet([Fernet(c.encode()) for c in claves])
+
+    def rotar(self, token: str) -> str:
+        return self._f.rotate(token.encode()).decode()
 
     def cifrar_texto(self, texto: str) -> str:
         return self._f.encrypt(texto.encode()).decode()

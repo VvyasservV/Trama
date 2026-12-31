@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
-import { api, fechaCorta, pesos, type Config, type Etapa, type Pedido } from "./api";
+import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
+import { api, ApiError, fechaCorta, pesos, type Cobro, type Config, type Etapa, type Pedido } from "./api";
+import { EstadoCarga, useCarga, useSondeo } from "./carga";
+import Opciones from "./Opciones";
+
+const enCelular = () => window.matchMedia("(pointer: coarse)").matches;
+// El primer minuto es cuando más se paga; después se pregunta menos seguido
+const ritmo = (transcurrido: number) => (transcurrido < 60_000 ? 3_000 : 10_000);
 
 function mmss(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -19,29 +25,22 @@ export function Check({ dibujar = false }: { dibujar?: boolean }) {
 type Recien = { orden: number; monto: string | null; estado: string; completa: boolean };
 
 export default function Cliente({ token, config }: { token: string; config: Config }) {
-  const [pedido, setPedido] = useState<Pedido | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const carga = useCarga(useCallback(() => api.pedido(token), [token]));
+  const { datos: pedido, recargar, poner } = carga;
+  const [fallo, setFallo] = useState<ApiError | null>(null); // de la última consulta mientras espera el pago
+  const [errorDemo, setErrorDemo] = useState<string | null>(null);
 
-  const cargar = useCallback(async () => {
+  // Mientras haya un cobro esperando pago se pregunta por la versión, que pesa poco; el pedido solo si cambió
+  const vivo = pedido?.etapas.find((e) => e.cobro?.estado === "pendiente" || e.cobro?.estado === "creando")?.cobro;
+  useSondeo(async () => {
     try {
-      setPedido(await api.pedido(token));
-      setError(null);
+      const { version } = await api.estado(token);
+      setFallo(null);
+      if (version !== pedido?.version || carga.error) await recargar();
     } catch (e) {
-      setError((e as Error).message);
+      setFallo(e as ApiError);
     }
-  }, [token]);
-
-  useEffect(() => {
-    cargar();
-  }, [cargar]);
-
-  // Mientras haya un cobro esperando pago, preguntamos cada 3 s
-  const esperando = pedido?.etapas.some((e) => e.cobro?.estado === "pendiente" || e.cobro?.estado === "creando") ?? false;
-  useEffect(() => {
-    if (!esperando) return;
-    const t = setInterval(cargar, 3000);
-    return () => clearInterval(t);
-  }, [esperando, cargar]);
+  }, vivo ? ritmo : null, vivo?.id);
 
   // Solo presentación: detecta un pago que llegó mientras la página estaba abierta para celebrarlo
   const previo = useRef<Pedido | null>(null);
@@ -54,14 +53,15 @@ export default function Cliente({ token, config }: { token: string; config: Conf
       const a = antes.etapas.find((x) => x.orden === e.orden);
       if (a && Number(e.pagado) > Number(a.pagado)) {
         setRecien({ orden: e.orden, monto: a.cobro?.monto ?? null, estado: pedido.estado, completa: e.estado === "pagada" });
+        navigator.vibrate?.(80);
         return;
       }
     }
     if (recien && pedido.etapas.some((e) => e.estado === "por_cobrar" && e.orden !== recien.orden)) setRecien(null);
   }, [pedido]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (error && !pedido) return <div className="tarjeta error">{error}</div>;
-  if (!pedido) return <p className="cargando">Cargando tu pedido…</p>;
+  if (!pedido) return <EstadoCarga carga={carga} texto="Cargando tu pedido…" />;
+  const sinActualizar = vivo ? fallo ?? carga.error : carga.error;
 
   const avance = Number(pedido.total) > 0 ? (Number(pedido.cobrado) / Number(pedido.total)) * 100 : 0;
   const porCobrar = pedido.etapas.find((e) => e.estado === "por_cobrar");
@@ -70,16 +70,66 @@ export default function Cliente({ token, config }: { token: string; config: Conf
   return (
     <div className="cliente">
       <h1>{pedido.descripcion}</h1>
-      <p className="meta"><strong>{pedido.negocio}</strong> · Pedido {pedido.folio}</p>
-      <p className="subtitulo-izq">Hola {pedido.cliente}, aquí ves el avance de tu pedido y pagas cada etapa cuando toca.</p>
+      <p className="meta">Hola {pedido.cliente}, este es tu pedido {pedido.folio} de <strong>{pedido.negocio}</strong></p>
 
-      {pedido.demo && (
-        <div className="aviso-demo" role="note">
-          <strong>Pedido de demostración.</strong> Los montos de las etapas son los de un pedido real, pero para que la
-          prueba no cueste, cada pago se cobra en {pesos(pedido.precio_demo ?? "1")} con CoDi real. El monto exacto se
-          muestra antes de pagar.
+      {sinActualizar && (
+        <p className="nota sin-conexion" role="alert">
+          {sinActualizar.status === 0 ? "Sin conexión" : "No pudimos actualizar tu pedido"}
+          {vivo ? ", reintentando… Si ya pagaste, tu pago se registra aunque cierres esta página." : "."}
+          {!vivo && <>{" "}<button className="enlace" onClick={recargar}>Reintentar</button></>}
+        </p>
+      )}
+
+      {/* Lo primero es lo que el cliente vino a hacer; el avance y el detalle van después */}
+      {recien && !pedido.liquidado && (
+        <div className="confirmacion" role="status">
+          <span className="confirmacion-icono"><Check dibujar /></span>
+          <div>
+            <strong>¡Pago recibido{recien.monto ? ` por ${pesos(recien.monto)}` : ""}!</strong>
+            <span>{recien.completa ? `Tu pedido ahora está: ${recien.estado}.` : "Ya quedó registrado; falta otra parte de esta etapa."}</span>
+          </div>
         </div>
       )}
+      {pedido.liquidado && (
+        <section className="tarjeta exito" role={recien ? "status" : undefined}>
+          <div className="exito-icono" aria-hidden="true"><Check dibujar /></div>
+          <h2>Pedido liquidado</h2>
+          <p>{recien?.monto && `Recibimos tu pago de ${pesos(recien.monto)}. `}Todas las etapas están pagadas. ¡Gracias por tu compra!</p>
+        </section>
+      )}
+      {porCobrar && !pedido.cancelado && (
+        <section className="tarjeta toca-pagar" aria-labelledby="toca-pagar">
+          <div className="etapa-titulo">
+            <h2 id="toca-pagar">Te toca pagar: {porCobrar.nombre}</h2>
+            <span>{pesos(porCobrar.restante)}</span>
+          </div>
+          {pedido.demo && (
+            <p className="letra-chica">Es una demostración: esta etapa vale {pesos(porCobrar.monto)}, pero solo se cobra {pesos(porCobrar.a_cobrar)} real.</p>
+          )}
+          {pedido.puede_cobrar
+            ? <Pago key={porCobrar.orden} pedido={pedido} etapa={porCobrar} config={config} onCambio={poner} recargar={recargar} />
+            : <p className="nota">{pedido.negocio} todavía no activa sus cobros con CoDi. Avísale y vuelve a abrir este enlace para pagar.</p>}
+        </section>
+      )}
+      {!porCobrar && siguientePendiente && !pedido.cancelado && (pedido.demo ? (
+        <section className="tarjeta demo-taller">
+          <h2>Ahora eres el taller</h2>
+          <p>En un pedido real, el negocio avisa desde su panel cuando ya toca cobrar la siguiente etapa.</p>
+          <button className="boton-principal" onClick={async () => {
+            setErrorDemo(null);
+            try {
+              poner(await api.demoAvanzar(token));
+            } catch (e) {
+              setErrorDemo((e as Error).message);
+            }
+          }}>
+            Avisar que “{siguientePendiente.nombre}” ya se puede pagar
+          </button>
+          {errorDemo && <p className="texto-error" role="alert">{errorDemo}</p>}
+        </section>
+      ) : (
+        <p className="sin-pagos">Por ahora no tienes nada que pagar. {pedido.negocio} te avisará cuando toque {siguientePendiente.nombre}.</p>
+      ))}
 
       <section className="tarjeta resumen-pedido">
         <div className="fila-resumen">
@@ -92,7 +142,7 @@ export default function Cliente({ token, config }: { token: string; config: Conf
             <strong className="monto-pagado">{pesos(pedido.cobrado)} <span className="gris">de {pesos(pedido.total)}</span></strong>
           </div>
         </div>
-        <div className="barra-progreso" role="progressbar" aria-valuenow={Math.round(avance)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="barra-progreso" role="progressbar" aria-label="Avance del pago" aria-valuenow={Math.round(avance)} aria-valuemin={0} aria-valuemax={100}>
           <div style={{ "--avance": avance / 100 } as React.CSSProperties} />
         </div>
       </section>
@@ -113,43 +163,13 @@ export default function Cliente({ token, config }: { token: string; config: Conf
                 {e.estado === "pagada"
                   ? `Pagada ${e.liquidada ? fechaCorta(e.liquidada) : ""}${e.al_pagar ? ` · ${e.al_pagar}` : ""}`
                   : e.estado === "por_cobrar"
-                    ? Number(e.pagado) > 0 ? `Pagado ${pesos(e.pagado)} · faltan ${pesos(e.restante)}` : "Toca pagar esta etapa"
-                    : "Se cobra cuando el negocio avise"}
+                    ? Number(e.pagado) > 0 ? `Pagado ${pesos(e.pagado)} · faltan ${pesos(e.restante)}` : "Es la que toca pagar"
+                    : `${Number(e.pagado) > 0 ? `Pagado ${pesos(e.pagado)} · ` : ""}Se cobra cuando el negocio avise`}
               </span>
-              {recien?.orden === e.orden && (
-                <div className="confirmacion" role="status">
-                  <span className="confirmacion-icono"><Check dibujar /></span>
-                  <div>
-                    <strong>¡Pago recibido{recien.monto ? ` por ${pesos(recien.monto)}` : ""}!</strong>
-                    <span>{recien.completa ? `Tu pedido ahora está: ${recien.estado}.` : "Ya quedó registrado; falta otra parte de esta etapa."}</span>
-                  </div>
-                </div>
-              )}
-              {e.estado === "por_cobrar" && !pedido.cancelado && (
-                <Pago pedido={pedido} etapa={e} config={config} onCambio={setPedido} recargar={cargar} />
-              )}
             </div>
           </li>
         ))}
       </ol>
-
-      {pedido.demo && !porCobrar && siguientePendiente && (
-        <section className="tarjeta demo-taller">
-          <h2>Ahora eres el taller</h2>
-          <p>En un pedido real, el negocio avisa desde su panel cuando ya toca cobrar la siguiente etapa.</p>
-          <button className="boton-secundario" onClick={async () => setPedido(await api.demoAvanzar(token))}>
-            Avisar que “{siguientePendiente.nombre}” ya se puede pagar
-          </button>
-        </section>
-      )}
-
-      {pedido.liquidado && (
-        <section className="tarjeta exito">
-          <div className="exito-icono" aria-hidden="true"><Check dibujar /></div>
-          <h2>Pedido liquidado</h2>
-          <p>Todas las etapas están pagadas. ¡Gracias por tu compra!</p>
-        </section>
-      )}
 
       <section className="tarjeta">
         <h2>Historial</h2>
@@ -166,6 +186,39 @@ export default function Cliente({ token, config }: { token: string; config: Conf
   );
 }
 
+// Para quien nunca ha pagado con CoDi: qué necesita, qué va a pasar y qué hacer si su banco no lo tiene
+function PrimeraVez({ metodo, monto, negocio }: { metodo: "qr" | "push"; monto: string; negocio: string }) {
+  return (
+    <details className="ayuda">
+      <summary>¿Primera vez con CoDi?</summary>
+      <ol>
+        <li>Activa CoDi en la app de tu banco{metodo === "push" && ", con el celular que escribas aquí"}.</li>
+        <li>{metodo === "push"
+          ? <>Toca Pagar. Te llega una solicitud de {monto} en la app de tu banco.</>
+          : <>Toca Pagar y escanea el código desde la app de tu banco, en CoDi o “Pagar con QR”.</>}</li>
+        <li>Revisa que diga {monto} y autoriza. Esta página se actualiza sola.</li>
+      </ol>
+      <p>¿Tu banco no tiene CoDi? Pregúntale a {negocio} cómo más puedes pagar.</p>
+    </details>
+  );
+}
+
+function GuardarQR({ cobro, nombre }: { cobro: Cobro; nombre: string }) {
+  const lienzo = useRef<HTMLCanvasElement>(null);
+  if (cobro.qr_image) {
+    return <a className="enlace" href={`data:image/png;base64,${cobro.qr_image}`} download={nombre}>Guardar imagen del QR</a>;
+  }
+  if (!cobro.qr_string) return null;
+  return (
+    <>
+      <QRCodeCanvas ref={lienzo} value={cobro.qr_string} size={720} level="M" marginSize={4} hidden style={{ display: "none" }} />
+      <button className="enlace" onClick={() => {
+        if (lienzo.current) Object.assign(document.createElement("a"), { href: lienzo.current.toDataURL(), download: nombre }).click();
+      }}>Guardar imagen del QR</button>
+    </>
+  );
+}
+
 function Pago({ pedido, etapa, config, onCambio, recargar }: {
   pedido: Pedido;
   etapa: Etapa;
@@ -173,22 +226,28 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
   onCambio: (p: Pedido) => void;
   recargar: () => Promise<void>;
 }) {
-  const [metodo, setMetodo] = useState<"qr" | "push">("qr");
+  const [celular] = useState(enCelular);
+  const [metodo, setMetodo] = useState<"qr" | "push">(celular ? "push" : "qr");
   const [telefono, setTelefono] = useState("");
   const [cargando, setCargando] = useState(false);
+  const [generando, setGenerando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const [ahora, setAhora] = useState(Date.now());
   const [cambiando, setCambiando] = useState(false);
+  const campoTelefono = useRef<HTMLInputElement>(null);
   const cobro = etapa.cobro?.estado === "pendiente" ? etapa.cobro : null;
 
   useEffect(() => {
     if (!cobro) return;
+    setAhora(Date.now());
     const t = setInterval(() => setAhora(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [cobro]);
+  }, [cobro?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setCambiando(false);
+    setAviso(null);
   }, [cobro?.id]);
 
   const restante = cobro ? new Date(cobro.expira).getTime() - ahora : 0;
@@ -198,28 +257,73 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
     if (cobro && restante <= 0) recargar();
   }, [cobro && restante <= 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const generar = async () => {
+  const intentar = async (f: () => Promise<void>) => {
     setError(null);
+    setAviso(null);
     setCargando(true);
     try {
-      onCambio(await api.cobrar(pedido.token, etapa.orden, metodo, metodo === "push" ? telefono : null, cambiando));
+      await f();
     } catch (e) {
       setError((e as Error).message);
-      await recargar(); // el cobro anterior pudo cambiar aunque el nuevo no se haya creado
     } finally {
       setCargando(false);
     }
   };
+  const generar = (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (metodo === "push" && telefono.length !== 10) {
+      setError("Escribe los 10 dígitos de tu celular.");
+      campoTelefono.current?.focus();
+      return;
+    }
+    crear();
+  };
+  const crear = () => intentar(async () => {
+    setGenerando(true);
+    try {
+      onCambio(await api.cobrar(pedido.token, etapa.orden, metodo, metodo === "push" ? telefono : null, cambiando));
+    } catch (e) {
+      await recargar(); // el cobro anterior pudo cambiar aunque el nuevo no se haya creado
+      throw e;
+    } finally {
+      setGenerando(false);
+    }
+  });
+  const comprobar = () => intentar(async () => {
+    const p = await api.comprobar(pedido.token, etapa.orden);
+    onCambio(p);
+    if (p.etapas.find((e) => e.orden === etapa.orden)?.cobro?.id === cobro?.id) {
+      setAviso("Todavía no vemos tu pago. Suele tardar unos segundos y esta página se actualiza sola.");
+    }
+  });
 
   const enPartes = !pedido.demo && Number(etapa.a_cobrar) < Number(etapa.restante);
 
-  if (etapa.cobro?.estado === "creando" && !cargando) {
-    return <p className="nota" role="status">Generando tu cobro…</p>;
-  }
+  // El reloj cambia cada segundo; al lector de pantalla solo se le dicen estos tres momentos
+  const preparando = generando || (etapa.cobro?.estado === "creando" && !cargando);
+  const metodoPedido = generando ? metodo : etapa.cobro?.metodo;
+  const anuncio = preparando ? "Preparando tu cobro." : cobro
+    ? restante > 60_000 ? `Tu cobro de ${pesos(cobro.monto)} está listo para pagar.` : "Queda menos de un minuto para pagar."
+    : etapa.cobro?.estado === "expirado" ? "El cobro venció sin pago." : "";
 
-  if (cobro && !cambiando) {
-    return (
-      <div className="cobro" aria-live="polite">
+  let contenido;
+  if (preparando) {
+    // Misma estructura que el cobro listo: React conserva el recuadro y la página no brinca cuando llega el QR
+    contenido = (
+      <div className="cobro">
+        <h3>Preparando tu cobro</h3>
+        {metodoPedido === "push" ? <p className="instruccion">Mandando el cobro a tu celular…</p> : (
+          <>
+            <div className="qr" aria-hidden="true"><div className="hueso hueso-qr" /></div>
+            <p className="instruccion">Generando tu código QR…</p>
+          </>
+        )}
+        <div className="huesos" aria-hidden="true"><div className="hueso" /><div className="hueso corto" /></div>
+      </div>
+    );
+  } else if (cobro && !cambiando) {
+    contenido = (
+      <div className="cobro">
         <h3>Paga <strong>{pesos(cobro.monto)}</strong> desde tu banco</h3>
         {cobro.metodo === "qr" ? (
           <>
@@ -230,7 +334,14 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
                 <QRCodeSVG value={cobro.qr_string} size={220} level="M" marginSize={4} title="Código QR CoDi para pagar" />
               ) : null}
             </div>
-            <p className="instruccion">Abre la app de tu banco, entra a <strong>CoDi</strong> o “Pagar con QR” y escanea.</p>
+            <p className="instruccion">
+              Abre la app de tu banco, entra a <strong>CoDi</strong> o “Pagar con QR” y escanea{celular && " desde otro dispositivo"}.
+            </p>
+            {celular && (
+              <p className="letra-chica">
+                <GuardarQR cobro={cobro} nombre={`codi-${pedido.folio}.png`} /> Sirve si la app de tu banco puede leer un QR desde la galería.
+              </p>
+            )}
           </>
         ) : (
           <p className="instruccion">Te enviamos una solicitud de cobro CoDi{cobro.telefono ? <> al celular que termina en <strong>{cobro.telefono}</strong></> : null}. Ábrela en la app de tu banco y autoriza el pago.</p>
@@ -242,55 +353,63 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
           <div className={`vence${fraccion < 0.2 ? " urgente" : ""}`} aria-hidden="true"><div style={{ "--resta": fraccion } as React.CSSProperties} /></div>
         </div>
         {config.simulado && (
-          <button className="boton-simular" onClick={async () => { await api.simularPago(cobro.id); await recargar(); }}>
+          <button className="boton-simular" disabled={cargando} onClick={() => intentar(async () => { await api.simularPago(cobro.id); await recargar(); })}>
             Simular pago (solo modo simulado)
           </button>
         )}
-        <button className="enlace" onClick={() => { setError(null); setMetodo(cobro.metodo); setCambiando(true); }}>
-          Cambiar número o forma de pago
-        </button>
+        <div className="acciones-cobro">
+          <button className="boton-secundario" disabled={cargando} onClick={comprobar}>{cargando ? "Un momento…" : "Ya pagué"}</button>
+          <button className="enlace" onClick={() => { setError(null); setMetodo(cobro.metodo); setCambiando(true); }}>
+            Cambiar número o forma de pago
+          </button>
+        </div>
+        {error && <p className="texto-error" role="alert">{error}</p>}
       </div>
     );
+  } else {
+    contenido = (
+      <form className="opciones-pago" onSubmit={generar} noValidate>
+        {cambiando && (
+          <p className="nota">
+            Vas a generar otro cobro. El anterior deja de mostrarse aquí: paga solo el nuevo.{" "}
+            <button type="button" className="enlace" onClick={() => setCambiando(false)}>Volver al cobro actual</button>
+          </p>
+        )}
+        {enPartes && (
+          <p className="nota">
+            Esta etapa se paga en partes de hasta {pesos(config.limite_cobro)} por el límite de CoDi de algunos bancos.
+          </p>
+        )}
+        {etapa.cobro?.estado === "expirado" && <p className="nota">El cobro anterior venció sin pago. Genera uno nuevo.</p>}
+        <Opciones nombre={`metodo-${etapa.orden}`} etiqueta="Forma de pago" valor={metodo} cambiar={setMetodo}
+          opciones={celular
+            ? [["push", "Cobro a mi celular"], ["qr", "Pagar desde otro dispositivo"]]
+            : [["qr", "Escanear QR"], ["push", "Cobro a mi celular"]]} />
+        {metodo === "push" && (
+          <label className="campo">
+            Celular registrado en CoDi (10 dígitos)
+            <input ref={campoTelefono} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} value={telefono}
+              aria-describedby={error ? "error-pago" : undefined}
+              onChange={(e) => { setTelefono(e.target.value.replace(/\D/g, "")); setError(null); }} placeholder="5512345678" />
+          </label>
+        )}
+        {error && <p className="texto-error" id="error-pago" role="alert">{error}</p>}
+        <button className="boton-principal" disabled={cargando}>
+          Pagar {pesos(etapa.a_cobrar)} con CoDi
+        </button>
+        <PrimeraVez metodo={metodo} monto={pesos(etapa.a_cobrar)} negocio={pedido.negocio} />
+        <p className="letra-chica">
+          El pago va directo de tu cuenta a la de {pedido.negocio}, al instante y sin comisión. Ver{" "}
+          <a href="#/privacidad">aviso de privacidad</a>.
+        </p>
+      </form>
+    );
   }
-
   return (
-    <div className="opciones-pago">
-      {cambiando && (
-        <p className="nota">
-          Vas a generar otro cobro. El anterior deja de mostrarse aquí: paga solo el nuevo.{" "}
-          <button className="enlace" onClick={() => setCambiando(false)}>Volver al cobro actual</button>
-        </p>
-      )}
-      {enPartes && (
-        <p className="nota">
-          Esta etapa se paga en partes de hasta {pesos(config.limite_cobro)} por el límite de CoDi de algunos bancos.
-        </p>
-      )}
-      {etapa.cobro?.estado === "expirado" && <p className="nota">El cobro anterior venció sin pago. Genera uno nuevo.</p>}
-      <div className="selector" role="radiogroup" aria-label="Forma de pago">
-        <button role="radio" aria-checked={metodo === "qr"} className={metodo === "qr" ? "activo" : ""} onClick={() => setMetodo("qr")}>
-          Escanear QR
-        </button>
-        <button role="radio" aria-checked={metodo === "push"} className={metodo === "push" ? "activo" : ""} onClick={() => setMetodo("push")}>
-          Cobro a mi celular
-        </button>
-      </div>
-      {metodo === "push" && (
-        <label className="campo">
-          Celular registrado en CoDi (10 dígitos)
-          <input inputMode="numeric" autoComplete="tel-national" maxLength={10} value={telefono}
-            onChange={(e) => setTelefono(e.target.value.replace(/\D/g, ""))} placeholder="5512345678" />
-        </label>
-      )}
-      <button className="boton-principal" onClick={generar} disabled={cargando || (metodo === "push" && telefono.length !== 10)}>
-        {cargando ? "Generando cobro…" : `Pagar ${pesos(etapa.a_cobrar)} con CoDi`}
-      </button>
-      {pedido.demo && <p className="letra-chica">Demo: la etapa vale {pesos(etapa.monto)}; se cobra {pesos(etapa.a_cobrar)}.</p>}
-      {error && <p className="texto-error" role="alert">{error}</p>}
-      <p className="letra-chica">
-        El pago va directo de tu cuenta a la de {pedido.negocio}, al instante y sin comisión. Ver{" "}
-        <a href="#/privacidad">aviso de privacidad</a>.
-      </p>
-    </div>
+    <>
+      <p className="solo-lector" role="status">{anuncio}</p>
+      {contenido}
+      <p className="texto-aviso" role="status">{aviso}</p>
+    </>
   );
 }

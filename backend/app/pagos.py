@@ -26,8 +26,12 @@ from sqlalchemy.orm import Session
 
 from .config import Settings
 from .db import CERO, Avance, Cobro, Etapa, EventoWebhook, Pago, PagoSinAsignar, Pedido, ahora
+from .errores import LimiteError, TramaError
+from .limites import HORA, clave_limite, contar
 from .pey import ClientePey, PeyError
+from .registro import contexto
 from .storage import Cifrador
+from .textos import limpiar_texto
 
 log = logging.getLogger("trama.pagos")
 
@@ -35,10 +39,9 @@ EVENTOS_PAGO = {"codi.qr.payment_received", "codi.pn.payment_received"}
 MAX_ETAPAS = 6
 PLAZO_CREAR_SEG = 60  # más que el tiempo máximo que espera el cliente de pey
 ESPERA_VISITA_SEG = 5
-
-
-class TramaError(Exception):
-    """Error de negocio que se le puede mostrar al usuario."""
+MAX_COBROS_HORA = 10  # por etapa, sin contar los pagados
+MAX_PUSH_DIA = 10  # por celular
+MAX_COMPROBAR = 10  # veces por hora que se puede pulsar «Ya pagué» en un cobro
 
 
 def pesos(v: Decimal) -> str:
@@ -96,7 +99,7 @@ def habilitar_etapa(db: Session, pedido: Pedido, orden: int, nota: str = "") -> 
     if any(e.estado != "pagada" for e in pedido.etapas if e.orden < orden):
         raise TramaError("Primero deben estar pagadas las etapas anteriores")
     etapa.estado, etapa.habilitada = "por_cobrar", ahora()
-    texto = f"Listo para cobrar: {etapa.nombre} por {pesos(etapa.monto)}."
+    texto = f"Listo para cobrar: {etapa.nombre} por {pesos(etapa.restante)}."
     if nota.strip():
         texto += f" Nota del negocio: {nota.strip()[:300]}"
     db.add(Avance(pedido=pedido, tipo="etapa", texto=texto))
@@ -183,11 +186,19 @@ async def crear_cobro(db: Session, pey: ClientePey, cfg: Settings, etapa: Etapa,
         raise TramaError("Esta etapa todavía no se puede pagar" if etapa.estado == "pendiente"
                          else "Esta etapa ya está pagada")
     anterior = next((c for c in etapa.cobros if c.estado in ("creando", "pendiente")), None)
-    if anterior and anterior.vigente:
-        # Clics repetidos o dos pestañas: se muestra el que ya existe
-        if anterior.estado == "creando" or (anterior.metodo == metodo and not reemplazar):
-            db.commit()
-            return anterior
+    vigente = anterior is not None and anterior.vigente
+    if vigente and (anterior.estado == "creando" or (anterior.metodo == metodo and not reemplazar)):
+        db.commit()
+        return anterior  # clics repetidos o dos pestañas: se muestra el que ya existe
+    # Con el enlace se podrían mandar solicitudes sin parar a cualquier celular
+    recientes = [c for c in etapa.cobros if c.creado > ahora() - timedelta(hours=1)
+                 and c.estado not in ("pagado", "fallido")]
+    if len(recientes) >= MAX_COBROS_HORA:
+        raise LimiteError("Se generaron demasiados cobros para esta etapa. Intenta de nuevo en una hora.", HORA)
+    if metodo == "push":
+        contar(db, clave_limite(cfg, "push", telefono), MAX_PUSH_DIA, 24 * HORA,
+               "Ese celular ya recibió demasiadas solicitudes hoy. Paga con el código QR o intenta mañana.")
+    if vigente:
         anterior.estado = "reemplazado"
     elif anterior:
         anterior.estado = "expirado" if anterior.estado == "pendiente" else "sin_respuesta"
@@ -199,6 +210,7 @@ async def crear_cobro(db: Session, pey: ClientePey, cfg: Settings, etapa: Etapa,
                   telefono_ultimos4=telefono[-4:] if metodo == "push" else None)
     db.add(cobro)
     db.flush()
+    contexto(cobro_id=cobro.id)
     num_ref = cobro.num_ref = str(cobro.id % 10_000_000)  # pey pide 1 a 7 dígitos
     # El concepto lo ve quien paga en su banco: debe decir claramente qué paga
     concepto = f"{pedido.folio} {etapa.nombre}"[:40]
@@ -334,7 +346,7 @@ def _apartar_sin_asignar(db: Session, cifrador: Cifrador, tx: dict, negocio_id: 
     """Guarda un pago confirmado que no es de ningún cobro. Regresa False si ya estaba guardado."""
     if db.scalar(select(PagoSinAsignar.id).where(PagoSinAsignar.transaction_id == tx["id"])):
         return False
-    db.add(PagoSinAsignar(negocio_id=negocio_id, concepto=str(tx.get("description") or "")[:120],
+    db.add(PagoSinAsignar(negocio_id=negocio_id, concepto=limpiar_texto(str(tx.get("description") or ""))[:120],
                           **_datos_del_pago(cifrador, tx)))
     try:
         db.commit()
@@ -360,6 +372,7 @@ def registrar_transaccion(db: Session, cifrador: Cifrador, tx: dict, negocio_id:
 
 def _registrar_pago(db: Session, cifrador: Cifrador, cobro: Cobro, tx: dict) -> Pago | None:
     """Registra la transacción de forma idempotente. Regresa None si ya existía o no aplica."""
+    contexto(cobro_id=cobro.id)
     if not pertenece_al_cobro(cobro, tx):
         log.error("La transacción %s no corresponde al cobro %s", tx.get("id"), cobro.id)
         return None
@@ -396,6 +409,7 @@ def _registrar_pago(db: Session, cifrador: Cifrador, cobro: Cobro, tx: dict) -> 
 async def procesar_evento(db: Session, pey: ClientePey, cifrador: Cifrador, webhook_id: str, evento: dict,
                           *, negocio_id: int | None = None, revisar_negocio: bool = False) -> str:
     """Procesa un webhook ya verificado. Regresa un texto corto para logs."""
+    contexto(webhook_id=webhook_id)
     tipo = evento.get("type", "")
     previo = db.get(EventoWebhook, webhook_id)
     if previo and previo.procesado:
@@ -459,13 +473,15 @@ async def procesar_evento(db: Session, pey: ClientePey, cifrador: Cifrador, webh
     return "para devolver" if pago and pago.extra else "pagado"
 
 
-async def revisar_cobro(db: Session, pey: ClientePey, cifrador: Cifrador, cobro: Cobro) -> None:
-    """Si el cobro venció sin webhook, pregunta a pey antes de marcarlo expirado.
+async def revisar_cobro(db: Session, pey: ClientePey, cifrador: Cifrador, cobro: Cobro,
+                        forzar: bool = False) -> bool:
+    """Si el cobro venció sin webhook, pregunta a pey antes de marcarlo expirado. Con `forzar` pregunta aunque no venza.
 
     Es un respaldo de la conciliación periódica para quien está viendo el pedido, así que no espera mucho.
+    Regresa False si pey no contestó.
     """
-    if cobro.estado != "pendiente" or cobro.expira > ahora():
-        return
+    if cobro.estado != "pendiente" or (cobro.expira > ahora() and not forzar):
+        return True
     db.commit()  # suelta la conexión mientras pey responde
     try:
         async with asyncio.timeout(ESPERA_VISITA_SEG):
@@ -473,13 +489,14 @@ async def revisar_cobro(db: Session, pey: ClientePey, cifrador: Cifrador, cobro:
                    else [await pey.transaccion(cobro.pey_id)])
     except (PeyError, TimeoutError) as exc:
         log.warning("No pude confirmar el cobro %s con pey: %s", cobro.id, exc)
-        return
+        return False
     for t in (t for t in txs if t.get("status") == "PAID" and id_valido(t)):
         _registrar_pago(db, cifrador, cobro, t)
     bloquear_pedido(db, cobro.etapa.pedido_id)
-    if cobro.estado == "pendiente":
+    if cobro.estado == "pendiente" and cobro.expira <= ahora():
         cobro.estado = "expirado"
     db.commit()
+    return True
 
 
 def comision_tarjeta(cfg: Settings, monto: Decimal) -> Decimal:

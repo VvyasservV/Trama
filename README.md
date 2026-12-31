@@ -12,14 +12,29 @@ Proyecto para el Hackatón México 2026.
 - Demo en vivo: https://trama-it3f.onrender.com
 - Manual para negocios: [docs/manual-negocios.md](docs/manual-negocios.md)
 
-Cualquier negocio se registra en `/#/negocio` con su propia API key de pey y su propio secreto de
-webhook (se guardan cifrados). Cada negocio ve solo sus pedidos y cobra con su llave; Trama no
+Cualquier negocio se registra en `/#/negocio/registro` y, cuando quiere cobrar, conecta su propia API key de pey y su
+propio secreto de webhook (se guardan cifrados). Cada negocio ve solo sus pedidos y cobra con su llave; Trama no
 recibe ni retiene el dinero. pey confirmó por escrito que este esquema cumple sus reglas.
+
+## Pruébalo en tu equipo
+
+Con Docker, desde la carpeta del repo:
+
+```bash
+docker compose up --build --wait
+```
+
+1. Abre http://localhost:8000 y escribe el código `prueba` en «Pruébalo como cliente».
+2. Genera el cobro del anticipo y pulsa «Simular pago». La etapa queda pagada sola.
+3. Entra al panel en http://localhost:8000/#/negocio, sin correo y con la contraseña `demo`, para verlo como negocio.
+
+No se mueve dinero: pey está simulado. `docker compose down` la apaga y borra sus datos. Con `make` instalado, los
+mismos pasos son `make dev` y `make parar`.
 
 ## Cómo funciona
 
-1. El negocio se registra en `/#/negocio` con su propia API key de pey (se guarda cifrada) y conecta
-   su webhook en `/api/webhooks/pey/{negocio_id}`. Luego crea el pedido y lo divide en etapas (30/40/30, 50/50 o las que quiera).
+1. El negocio se registra en `/#/negocio/registro` y crea su pedido, dividido en etapas (30/40/30, 50/50 o las que
+   quiera). Para cobrar conecta su API key de pey (se guarda cifrada) y su webhook en `/api/webhooks/pey/{negocio_id}`.
    La primera etapa queda lista para cobrar.
 2. El cliente abre su enlace `/#/p/{token}` y paga con CoDi: el backend crea el cobro con
    `POST /codi/qr` (QR) o `POST /codi/pn` (al celular). El concepto que ve el cliente en su banco
@@ -36,17 +51,59 @@ recibe ni retiene el dinero. pey confirmó por escrito que este esquema cumple s
    se cobra en varias partes.
 7. Un pago que no aplica (otro QR, otra moneda, incompleto o a una etapa ya pagada) se guarda para
    devolverlo por SPEI: pey no tiene endpoint de devoluciones, pero manda la CLABE de quien pagó,
-   que se guarda cifrada y se borra al devolver o a los 30 días.
+   que se guarda cifrada y se borra un día después de devolver o a los 30 días.
+8. El negocio registra en Pagos cada devolución que hizo desde su banco, completa o en partes, y tiene un día para
+   deshacerla. Lo devuelto se descuenta de la etapa. Un pedido con pagos se puede cancelar cuando todo está devuelto.
 
 El dinero siempre va directo a la cuenta del negocio ligada a su API key; Trama no recibe ni
 concentra pagos.
 
+### Un pago, paso a paso
+
+```mermaid
+sequenceDiagram
+  actor C as Cliente
+  participant T as Trama (FastAPI)
+  participant B as Base de datos
+  participant P as pey
+  C->>T: Pagar la etapa
+  T->>B: guarda el cobro con una referencia propia
+  T->>P: POST /codi/qr o /codi/pn
+  P-->>T: id del cobro
+  T-->>C: QR o solicitud enviada al celular
+  C->>P: autoriza en la app de su banco
+  P->>T: webhook firmado
+  T->>T: verifica la firma
+  T->>P: GET /transaction/{id}
+  P-->>T: PAID, monto y moneda
+  T->>B: pago único por transactionId y etapa actualizada
+  loop mientras espera
+    C->>T: ¿cambió algo?
+  end
+  T-->>C: etapa pagada
 ```
-Cliente (React) ──> FastAPI ──> API de pey ──> CoDi / banco
-                       ^                          │
-                       └──── webhook firmado ─────┘
-Negocio (React) ──> FastAPI ── pedidos, etapas, CFDI, Excel
+
+### Estados de una etapa
+
+```mermaid
+stateDiagram-v2
+  [*] --> pendiente
+  pendiente --> por_cobrar: es la primera, o el negocio la habilita
+  por_cobrar --> por_cobrar: pago parcial
+  por_cobrar --> pagada: lo pagado cubre el monto
+  pagada --> por_cobrar: se registra una devolución
+  pagada --> [*]
 ```
+
+### Decisiones
+
+| Decisión | Motivo | Costo |
+|---|---|---|
+| El webhook avisa y la API de pey confirma | Un aviso firmado no basta para dar un pago por bueno | Una llamada más por pago |
+| Cada negocio usa su propia llave de pey | Trama nunca toca el dinero | Más pasos antes del primer cobro. La llave se pide después de registrarse, no antes |
+| Los pagos que no aplican se guardan | Ningún peso se pierde de vista | Hay que llevar las devoluciones |
+| Las etapas grandes se cobran en partes | Algunos bancos limitan cada operación CoDi | Más estados que cuidar |
+| Nunca se espera a pey con una transacción abierta | Si pey tarda, los demás siguen pudiendo pagar | Al volver hay que leer todo de nuevo |
 
 ## Estructura
 
@@ -58,6 +115,9 @@ backend/
   app/cfdi/parser.py    lectura segura de CFDI 3.3 y 4.0
   app/pey.py            cliente de la API de pey + simulador local
   app/main.py           rutas de la API
+  app/conciliar.py      busca en pey los pagos que no llegaron por webhook
+  app/registro.py       registros por petición, sin datos delicados
+  app/avisos.py         avisos cuando algo falla
   tests/                pruebas (pytest)
   migraciones/          cambios al esquema de la base (Alembic)
 frontend/src/
@@ -67,12 +127,12 @@ frontend/src/
 ENTREGA.md              textos listos para el Portal del hackatón
 ```
 
-## Correr en local (modo simulado, sin dinero real)
+## Desarrollo sin Docker
 
 ```bash
 # backend
 cd backend
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 PEY_MODE=mock NEGOCIO_TOKEN=demo CODIGO_JURADO=prueba uvicorn --factory app.main:create_app --reload
 
 # frontend (otra terminal)
@@ -81,18 +141,20 @@ npm install
 npm run dev        # abre http://localhost:5173
 ```
 
-En modo simulado aparece un aviso amarillo y un botón "Simular pago" que firma un webhook igual al
-de pey. Panel del negocio en `/#/negocio` (contraseña `demo`); demo del jurado con el código `prueba`.
+«Simular pago» firma un webhook igual al de pey, así que recorre el mismo código que un pago real.
 
 Pruebas:
 
 ```bash
-cd backend
-pip install -r requirements-dev.txt
-python -m pytest -q
+make instalar      # una vez; agrega PYTHON=/ruta/completa/al/python si usas un entorno virtual
+make test          # servidor e interfaz
+make ci            # además el linter, el build y un recorrido completo en un navegador
 ```
 
-Usan SQLite. Para correrlas en Postgres, como en producción, define `TEST_DATABASE_URL` con la URL de una base
+El recorrido (`npm run e2e`) paga en tamaño de celular y de computadora, solo con el teclado y con la red caída, y revisa
+la accesibilidad de cada pantalla con axe.
+
+Las pruebas del servidor usan SQLite. Para correrlas en Postgres, como en producción, define `TEST_DATABASE_URL` con la URL de una base
 de pruebas; cada prueba crea y borra su propio esquema.
 
 Las versiones de Python están fijas en `requirements.txt` y `requirements-dev.txt`. Para cambiarlas, edita los
@@ -124,16 +186,22 @@ python -m app.conciliar --dias 10
 Si el resultado trae `error`, pey no respondió o mandó datos que no se pudieron leer. Compara esos días con las
 transacciones del portal de pey antes de darlos por revisados.
 
+## Facturas
+
+El panel acepta la factura de ingreso del pedido, en pesos y emitida por el RFC del negocio, y no deja usar la misma en
+dos pedidos. Cada negocio guarda su RFC en Cuenta; el del negocio principal va en `NEGOCIO_RFC`. Si el total no
+coincide, si la factura no es PPD o si es posterior a un pago, se guarda y se avisa.
+
 ## Base de datos
 
 El esquema se cambia con Alembic. La app aplica las migraciones pendientes al arrancar, también sobre bases creadas
 antes de usarlas. Para agregar una, cambia los modelos de `app/db.py` y ejecuta desde `backend/`:
 
 ```bash
-python -m alembic revision --autogenerate --rev-id 0002 -m "Qué cambia"
+python -m alembic revision --autogenerate --rev-id 0006 -m "Qué cambia"
 ```
 
-Revisa el archivo que aparece en `migraciones/versions/` antes de usarlo.
+Usa el número que sigue y revisa el archivo que aparece en `migraciones/versions/` antes de usarlo.
 
 `scripts/respaldo.sh` guarda un respaldo cifrado, lo ensaya en una base temporal y lo restaura en una base vacía.
 Usa la URL externa de la base:
@@ -146,6 +214,42 @@ scripts/respaldo.sh probar respaldos/trama-FECHA.dump.gpg
 
 Para cambiar de proveedor, crea el respaldo, apunta `DATABASE_URL` a la base nueva y usa `restaurar`. Conserva la
 misma `FERNET_KEY`: con ella están cifradas las CLABE y las llaves de pey.
+
+## Operación
+
+- `GET /api/salud` responde mientras el proceso viva. `GET /api/listo` comprueba también la base y da 503 si no contesta:
+  apunta ahí tu monitor externo.
+- En producción cada línea del registro es un JSON con `request_id`, que también va en la cabecera `X-Request-ID`, y el
+  negocio, cobro o webhook del que se trata. El token del enlace, las CLABE y los secretos salen tapados.
+- Con `AVISOS_URL` (un webhook de Slack o Discord) llega un aviso si los pagos de un negocio fallan 15 minutos seguidos
+  al conciliarse, o si entra un pago sin pedido. No lleva montos ni nombres. Mientras la app duerme no revisa nada.
+- `CONTACTO_PRIVACIDAD` es el correo que sale en el aviso de privacidad.
+
+Consultas a la base por vista, con 50 pedidos pagados en parte. `tests/test_consultas.py` no deja que pasen de 10:
+
+| Vista | Antes | Ahora |
+|---|---|---|
+| Pedidos | 102 | 4 |
+| Pagos | 153 | 3 |
+| Resumen | 252 | 6 |
+| Excel | 302 | 7 |
+
+## Accesos y límites
+
+- **Sesiones:** duran 12 horas y se cierran en el servidor al salir. Cambiar la contraseña cierra las demás; cambiar
+  `NEGOCIO_TOKEN` cierra todas.
+- **Llave de pey y contraseña:** cada negocio las cambia en la pestaña Cuenta.
+- **Límites:** 10 intentos de contraseña cada 15 minutos por correo, 10 cobros sin pagar por hora en cada etapa y
+  10 solicitudes por día a un mismo celular. También hay límites por IP para entrar, registrarse y usar la demo.
+- **Bitácora:** la pestaña Cuenta muestra cuándo se consultó una CLABE, se devolvió un pago, se
+  canceló un pedido o se cambió una llave.
+
+Para cambiar `FERNET_KEY` sin perder lo cifrado:
+
+1. Haz un respaldo. Pon la llave nueva en `FERNET_KEY` y la anterior en `FERNET_KEYS_ANTERIORES`, y despliega.
+2. Con esas mismas variables y la `DATABASE_URL` de producción, ejecuta `python -m app.rotar` desde `backend/`. Debe
+   terminar con «0 sin leer».
+3. Quita `FERNET_KEYS_ANTERIORES` y despliega. Guarda la llave anterior mientras conserves respaldos hechos con ella.
 
 ## Producción (dinero real)
 

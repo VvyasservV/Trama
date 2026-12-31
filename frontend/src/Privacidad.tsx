@@ -1,5 +1,5 @@
 // Texto base para el hackatón. Revísalo con alguien que sepa de protección de datos antes de operar en serio.
-export default function Privacidad() {
+export default function Privacidad({ contacto }: { contacto: string }) {
   return (
     <article className="tarjeta legal">
       <h1>Aviso de privacidad y condiciones</h1>
@@ -19,7 +19,10 @@ export default function Privacidad() {
           <strong>Si registras tu negocio:</strong> Trama es responsable de los datos de tu cuenta, que se describen abajo.
         </li>
       </ul>
-      <p>Para dudas escribe al correo de contacto publicado en la entrega del proyecto.</p>
+      <p>
+        Para dudas, o para pedir acceso, corrección o eliminación de tus datos, escribe a{" "}
+        {contacto ? <a href={`mailto:${contacto}`}>{contacto}</a> : "el negocio que te vendió"}.
+      </p>
 
       <h2>Qué datos tratamos y para qué</h2>
       <ul>
@@ -28,13 +31,14 @@ export default function Privacidad() {
           <strong>Datos del pago:</strong> monto, fecha, clave de rastreo y la CLABE desde la que pagaste, que envía pey
           al confirmar el cobro. La CLABE solo sirve para devolverte dinero si hace falta.
         </li>
-        <li><strong>Celular:</strong> si eliges “cobro a mi celular”, se usa solo para mandar esa solicitud CoDi a través de pey. Guardamos solo los últimos 4 dígitos, para que confirmes a qué número se mandó.</li>
+        <li><strong>Celular:</strong> si eliges “cobro a mi celular”, se usa solo para mandar esa solicitud CoDi a través de pey. Guardamos solo los últimos 4 dígitos, para que confirmes a qué número se mandó, y durante un día un código que no revela el número, para limitar cuántas solicitudes recibe.</li>
+        <li><strong>Tu conexión:</strong> para frenar abusos contamos los intentos por dirección IP con un código que no revela la dirección y se borra en unas horas.</li>
         <li><strong>Factura:</strong> si el negocio sube el XML del pedido, guardamos UUID, RFC, total y método de pago para calcular los complementos de pago.</li>
       </ul>
 
       <h2>Datos de los negocios registrados</h2>
       <ul>
-        <li><strong>Nombre del negocio, giro y correo:</strong> para identificar tu cuenta, dejarte entrar y mostrar tu nombre a tus clientes.</li>
+        <li><strong>Nombre del negocio, giro, correo y RFC:</strong> para identificar tu cuenta, comprobar que las facturas son tuyas, dejarte entrar y mostrar tu nombre a tus clientes.</li>
         <li><strong>Contraseña:</strong> no la guardamos; solo guardamos una huella cifrada (hash) que no se puede revertir.</li>
         <li>
           <strong>API key de pey y secreto del webhook:</strong> se guardan cifrados y solo se usan para crear tus cobros y
@@ -47,7 +51,7 @@ export default function Privacidad() {
 
       <h2>Cuánto tiempo los guardamos</h2>
       <ul>
-        <li>La CLABE se guarda cifrada y se borra al completar una devolución o a los 30 días.</li>
+        <li>La CLABE se guarda cifrada y se borra un día después de completar una devolución o a los 30 días del pago. Quedan sus últimos 4 dígitos para reconocer el pago.</li>
         <li>Los pedidos y registros de cobro se conservan mientras el negocio los necesite para aclaraciones y obligaciones fiscales.</li>
         <li>La página pública de un pedido solo muestra tu primer nombre; quien tenga el enlace puede verla.</li>
         <li>Los datos de la cuenta de un negocio se conservan mientras la cuenta exista; si pides darla de baja, se borran junto con tu llave de pey.</li>
@@ -77,7 +81,7 @@ export default function Privacidad() {
       <ul>
         <li>Usas tu propia cuenta de pey y aceptas sus condiciones; Trama no es parte de esa relación ni de lo que vendes.</li>
         <li>Eres responsable de lo que vendes, de dar a tus clientes tu propio aviso de privacidad y de devolver pagos que no correspondan.</li>
-        <li>Cuida tu contraseña. Si crees que alguien entró a tu cuenta, cambia tu API key en pey y avísanos.</li>
+        <li>Cuida tu contraseña. Si crees que alguien entró a tu cuenta, cambia tu contraseña y tu API key de pey en la pestaña Cuenta del panel.</li>
         <li>Trama es un proyecto de hackatón: se ofrece tal cual, sin garantía de disponibilidad, y una cuenta se puede suspender si se usa para fraude o actividades ilícitas.</li>
       </ul>
       <p><a href="#/">← Volver</a></p>

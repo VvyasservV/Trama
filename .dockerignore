@@ -7,3 +7,4 @@
 **/.env
 .git
 **/.ruff_cache
+**/test-results

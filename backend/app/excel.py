@@ -13,6 +13,7 @@ from openpyxl.utils import get_column_letter
 from .db import CERO, Pedido
 from .pagos import estado_pedido
 from .rep import complementos
+from .textos import limpiar_texto
 
 CDMX = ZoneInfo("America/Mexico_City")
 MONEDA = '"$"#,##0.00'
@@ -26,7 +27,10 @@ def _hoja(wb: Workbook, titulo: str, columnas: list[str], filas: list[list], mon
     for c in ws[1]:
         c.fill, c.font = ENC_FONDO, ENC_FUENTE
     for f in filas:
-        ws.append([float(v) if isinstance(v, Decimal) else v for v in f])
+        ws.append([float(v) if isinstance(v, Decimal) else limpiar_texto(v) if isinstance(v, str) else v for v in f])
+        for c in ws[ws.max_row]:
+            if isinstance(c.value, str):
+                c.data_type = "s"  # un cliente que se llame "=HYPERLINK(...)" no debe quedar como fórmula
     for i in monedas:
         for c in ws[get_column_letter(i)][1:]:
             c.number_format = MONEDA
@@ -60,13 +64,16 @@ def exportar(pedidos: list[Pedido]) -> bytes:
         for e in p.etapas:
             for c in e.cobros:
                 for pg in c.pagos:
-                    devolver = pg.monto if pg.extra else (pg.excedente or CERO)
                     filas.append([_fecha(pg.pagado), p.folio, e.nombre, c.metodo.upper(), pg.monto,
-                                  devolver, "sí" if pg.devuelto else "", pg.motivo or "",
+                                  pg.por_devolver, pg.devuelto_total, pg.motivo or "",
                                   pg.clave_rastreo or "", pg.transaction_id])
     filas.sort(key=lambda f: f[0])
     _hoja(wb, "Pagos CoDi", ["Fecha", "Folio", "Etapa", "Método", "Monto", "Por devolver", "Devuelto",
-                             "Motivo", "Clave de rastreo", "ID de transacción"], filas, {5, 6})
+                             "Motivo", "Clave de rastreo", "ID de transacción"], filas, {5, 6, 7})
+
+    filas = [[_fecha(d.fecha), p.folio, e.nombre, d.monto, d.clave_rastreo or ""]
+             for p in pedidos for e in p.etapas for c in e.cobros for pg in c.pagos for d in pg.devoluciones]
+    _hoja(wb, "Devoluciones", ["Fecha", "Folio", "Etapa", "Monto", "Clave de rastreo"], filas, {4})
 
     filas = []
     for p in pedidos:

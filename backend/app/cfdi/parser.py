@@ -6,11 +6,13 @@ así que no puede saber si una factura fue cancelada.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from xml.etree.ElementTree import Element
 
 from defusedxml import ElementTree as SafeET
 from defusedxml.common import DefusedXmlException
+
+from ..textos import leer_decimal
 
 NS_CFDI = {
     "4.0": "http://www.sat.gob.mx/cfd/4",
@@ -41,10 +43,10 @@ class CfdiError(Exception):
 def _dec(valor: str | None) -> Decimal:
     if valor is None or valor == "":
         return CERO
-    try:
-        return Decimal(valor)
-    except InvalidOperation as exc:
-        raise CfdiError(f"Importe inválido: {valor!r}") from exc
+    numero = leer_decimal(valor)
+    if numero is None or numero < 0:
+        raise CfdiError(f"Importe inválido: {valor[:30]!r}")
+    return numero
 
 
 @dataclass

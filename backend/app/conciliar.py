@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 
-from .db import Negocio, Pago, PagoSinAsignar, ahora
+from .db import CorridaConciliacion, Negocio, Pago, PagoSinAsignar, ahora
 from .pagos import id_valido, registrar_transaccion
 from .pey import PeyError
 
@@ -35,12 +35,18 @@ async def conciliar(estado: Estado, ventana: timedelta = VENTANA) -> Counter:
     for negocio in negocios:
         if negocio and not negocio.pey_api_key_cifrada and not estado.cfg.es_mock:
             continue  # todavía no puede cobrar
+        propio: Counter = Counter()
         try:
-            await _conciliar_negocio(estado, negocio, resumen, ventana)
+            await conciliar_negocio(estado, negocio, propio, ventana)
         except Exception as exc:  # el problema de un negocio no debe frenar a los demás
             log.warning("No se pudo conciliar el negocio %s: %s", negocio.id if negocio else "principal", exc,
                         exc_info=not isinstance(exc, PeyError))
-            resumen["error"] += 1
+            propio["error"] += 1
+        with estado.SesionAsync() as db:
+            db.add(CorridaConciliacion(negocio_id=negocio.id if negocio else None, ok=not propio["error"],
+                                       encontrados=propio.total() - propio["error"]))
+            db.commit()
+        resumen += propio
     return resumen
 
 
@@ -58,7 +64,7 @@ def _separar(txs: list) -> tuple[list[dict], int]:
     return pagadas, ilegibles
 
 
-async def _conciliar_negocio(estado: Estado, negocio: Negocio | None, resumen: Counter,
+async def conciliar_negocio(estado: Estado, negocio: Negocio | None, resumen: Counter,
                              ventana: timedelta = VENTANA) -> None:
     pagadas, ilegibles = _separar(await estado.pey_de(negocio).transacciones_desde(ahora() - ventana))
     if ilegibles:  # puede ser dinero sin registrar. El contenido no va al registro: trae datos bancarios

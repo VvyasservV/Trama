@@ -5,6 +5,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from unittest.mock import patch
 
 import httpx
 import pytest
@@ -254,6 +255,7 @@ PAGOS = st.lists(st.tuples(st.sampled_from(["qr", "push"]),
                  min_size=1, max_size=5)
 
 
+@patch("app.pagos.MAX_PUSH_DIA", 1_000_000)  # todos los ejemplos usan el mismo celular
 @settings(max_examples=40, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(total=st.sampled_from(["0.01", "3600.00", "8000.01", "12000.00", "20000.00"]), pagos=PAGOS)
 def test_propiedad_lo_recibido_es_lo_aplicado_mas_lo_que_se_devuelve(client, app, total, pagos):

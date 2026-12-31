@@ -114,7 +114,7 @@ export default function Inicio({ config }: { config: Config }) {
             {config.demo && (
               <button className="boton-principal" type="button" onClick={irADemo}>Pruébalo como cliente</button>
             )}
-            <a className="boton-secundario" href="#/negocio">Entrar al panel</a>
+            <a className={config.demo ? "boton-secundario" : "boton-principal"} href="#/negocio/registro">Registrar mi negocio</a>
           </div>
         </div>
 
@@ -206,7 +206,7 @@ export default function Inicio({ config }: { config: Config }) {
             <li>Sube la factura PPD y Trama calcula parcialidad y saldos de cada complemento de pago.</li>
             <li>Exporta todo a Excel para tu contador.</li>
           </ul>
-          <a className="boton-secundario" href="#/negocio">Entrar al panel</a>
+          <a className="boton-secundario" href="#/negocio/registro">Registrar mi negocio</a>
         </section>
       </div>
       </div>
