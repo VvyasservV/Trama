@@ -30,6 +30,45 @@ async function crearPedido(page: Page, cliente: string) {
   return page.getByLabel("Enlace para el cliente").inputValue();
 }
 
+/** Color de fondo ya calculado, como [r, g, b]. */
+const fondo = (page: Page, selector: string) => page.locator(selector).first().evaluate((e) =>
+  getComputedStyle(e).backgroundColor.match(/[\d.]+/g)!.slice(0, 3).map(Number));
+
+function contraste(a: number[], b: number[]) {
+  const luz = (c: number[]) => {
+    const [r, g, z] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * z;
+  };
+  const [clara, oscura] = [luz(a), luz(b)].sort((x, y) => y - x);
+  return (clara + 0.05) / (oscura + 0.05);
+}
+
+const VERDE_PAGADO = [39, 103, 73];
+
+test("la portada es clara, se lee bien y el botón principal destaca", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // Un degradado en el fondo impide medir el contraste del texto
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundImage)).toBe("none");
+  expect(contraste(await fondo(page, "body"), [0, 0, 0])).toBeGreaterThan(15);
+  expect(contraste(await fondo(page, "body"), await fondo(page, ".hero .boton-principal"))).toBeGreaterThanOrEqual(3);
+  await cabe(page);
+  await sinErroresDeAccesibilidad(page);
+});
+
+test("el verde es solo para el dinero confirmado", async ({ page, isMobile }) => {
+  await entrar(page);
+  await page.goto(await crearPedido(page, "Iris Sol"));
+  if (isMobile) await page.getByText("Pagar desde otro dispositivo").click();
+  expect(await fondo(page, ".boton-principal")).not.toEqual(VERDE_PAGADO);
+  await page.getByRole("button", { name: /^Pagar/ }).click();
+  await page.getByRole("button", { name: /Simular pago/ }).click();
+  await expect(page.getByText("¡Pago recibido por $500.00!")).toBeVisible();
+  await expect.poll(() => fondo(page, ".etapa.pagada .etapa-marca")).toEqual(VERDE_PAGADO);
+  expect(await fondo(page, ".barra-progreso div")).toEqual(VERDE_PAGADO);
+  await sinErroresDeAccesibilidad(page);
+});
+
 test("del pedido al pago y a la siguiente etapa", async ({ page, context, isMobile }) => {
   const errores: string[] = [];
   page.on("pageerror", (e) => errores.push(e.message));

@@ -5,7 +5,8 @@
 :root {
   /* Los nombres "verde" se quedan por compatibilidad; el color es terracota */
   /* 60-30-10: 60 crema (fondo), 30 arena/nogal (bandas y bordes), 10 acento.
-     El acento cambia en la portada según lo que vende el negocio; los "verde" se quedan por compatibilidad */
+     El acento es para lo que se puede tocar y cambia en la portada según lo que vende el negocio.
+     El verde de verdad (--exito) solo dice que el dinero ya llegó */
   --acento: #9a3412;
   --verde: var(--acento);
   --verde-oscuro: color-mix(in oklab, var(--acento) 80%, black);
@@ -33,6 +34,7 @@
   --azul-fondo: #eef2fb;
   --exito: #276749;
   --exito-fondo: #ecf6ef;
+  --exito-borde: #c4e3cf;
   --radio: 16px;
   --radio-chico: 10px;
   --sombra-1: 0 1px 2px rgb(59 42 32 / 0.05), 0 1px 1px rgb(59 42 32 / 0.03);
@@ -48,7 +50,7 @@
   font-family: var(--fuente);
   font-size: 16px;
   color: var(--tinta);
-  background: #110e0c;
+  background: var(--fondo);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -61,17 +63,7 @@ html { transition: --acento 500ms ease; }
 * { box-sizing: border-box; }
 body {
   margin: 0; min-height: 100vh; overflow-x: clip;
-  /* 60: negro cálido en degradado, con luces del acento (el 10) que cambian según lo que vende el negocio */
-  background:
-    radial-gradient(64rem 38rem at 92% -6%, color-mix(in oklab, var(--acento) 72%, transparent), transparent 72%),
-    radial-gradient(52rem 36rem at -10% 40%, color-mix(in oklab, var(--acento) 48%, transparent), transparent 72%),
-    radial-gradient(58rem 34rem at 78% 100%, color-mix(in oklab, var(--acento) 42%, transparent), transparent 72%),
-    /* crema amplio debajo del acento: más área, poca opacidad para que el texto claro siga leyéndose */
-    radial-gradient(100rem 64rem at 78% 46%, rgb(248 241 230 / 0.15), rgb(248 241 230 / 0.05) 50%, transparent 78%),
-    linear-gradient(165deg,
-      color-mix(in oklab, var(--acento) 26%, #1d1815) 0%,
-      color-mix(in oklab, var(--acento) 14%, #141110) 48%,
-      color-mix(in oklab, var(--acento) 20%, #0d0b0a) 100%);
+  background: var(--fondo); /* liso: sobre un degradado no se puede comprobar el contraste del texto */
   color: var(--tinta);
 }
 a { color: var(--verde); text-underline-offset: 3px; }
@@ -135,7 +127,7 @@ p, li { text-wrap: pretty; }
   padding: 1.4rem; margin-top: 1rem; box-shadow: var(--sombra-1);
 }
 .tarjeta.error { background: var(--rojo-fondo); border-color: #f5c9c2; color: var(--rojo); }
-.tarjeta.ok { background: var(--exito-fondo); border-color: #c4e3cf; color: var(--exito); }
+.tarjeta.ok { background: var(--exito-fondo); border-color: var(--exito-borde); color: var(--exito); }
 
 /* ---------- Texto ---------- */
 .meta { color: var(--gris); font-size: 0.92rem; font-weight: 550; margin: 0.4rem 0 0; font-variant-numeric: tabular-nums; }
@@ -256,9 +248,6 @@ p, li { text-wrap: pretty; }
 /* Cambio de ejemplo: fundido corto con un poco de blur para que no se vean dos estados encimados */
 .muestra-cambio { animation: cambio 280ms var(--ease-out) both; }
 @keyframes cambio { from { opacity: 0; transform: translateY(4px); filter: blur(3px); } }
-.hero .barra-progreso div { background: var(--acento); }
-.hero .muestra-etapas .hecho { background: color-mix(in oklab, var(--acento) 6%, white); border-color: color-mix(in oklab, var(--acento) 25%, white); }
-.hero .hecho .muestra-marca { background: var(--acento); border-color: var(--acento); }
 .hero .muestra-etapas .toca { border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in oklab, var(--acento) 10%, transparent); }
 .hero .toca .muestra-marca { border-color: var(--acento); color: var(--acento); }
 .linea-ejemplo .paso-ejemplo { animation: aparecer 220ms ease both; }
@@ -288,14 +277,14 @@ p, li { text-wrap: pretty; }
 }
 .muestra-etapas li > span:last-child { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--nogal); }
 .muestra-etapas small { display: block; color: var(--gris-claro); font-size: 0.78rem; }
-.muestra-etapas .hecho { background: var(--tinte); border-color: var(--tinte-borde); }
+.muestra-etapas .hecho { background: var(--exito-fondo); border-color: var(--exito-borde); }
 .muestra-etapas .toca { border-color: var(--verde); box-shadow: 0 0 0 3px rgb(154 52 18 / 0.08); }
 .muestra-marca {
   width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 0.78rem; font-weight: 700;
   border: 1.5px solid var(--borde-fuerte); color: var(--gris);
 }
 .muestra-marca .check { width: 14px; height: 14px; }
-.hecho .muestra-marca { background: var(--verde); border-color: var(--verde); color: white; }
+.hecho .muestra-marca { background: var(--exito); border-color: var(--exito); color: white; }
 .toca .muestra-marca { border-color: var(--verde); color: var(--verde); }
 .muestra-pie { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--gris); margin-top: 0.9rem; font-variant-numeric: tabular-nums; }
 
@@ -334,8 +323,7 @@ p, li { text-wrap: pretty; }
   background:
     radial-gradient(40rem 20rem at 100% 100%, color-mix(in oklab, var(--acento) 7%, transparent), transparent 70%),
     linear-gradient(160deg, #f8f1e6, #efe4d3);
-  border: 1px solid rgb(255 255 255 / 0.5);
-  box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.6);
+  border: 1px solid var(--borde-fuerte);
 }
 .banda .linea-ejemplo { margin-top: 1.25rem; border-top-color: #d6c5b0; }
 .banda .tarjeta { box-shadow: var(--sombra-2); }
@@ -370,7 +358,7 @@ p, li { text-wrap: pretty; }
 .barra-progreso { height: 10px; background: var(--fondo-hundido); border-radius: 999px; overflow: hidden; margin-top: 1.1rem; }
 .barra-progreso div {
   width: 100%; height: 100%; border-radius: 999px; transform-origin: left center;
-  background: linear-gradient(90deg, color-mix(in oklab, var(--acento) 78%, #f4a261), var(--acento));
+  background: var(--exito);
   transform: scaleX(var(--avance, 0));
   transition: transform 600ms var(--ease-in-out);
   animation: llenar 700ms var(--ease-out) 120ms both;
@@ -384,7 +372,7 @@ p, li { text-wrap: pretty; }
 }
 .etapa.pagada:not(:last-child)::after {
   content: ""; position: absolute; left: 17px; top: 40px; bottom: 4px; width: 2px; border-radius: 2px;
-  background: var(--verde); transform-origin: top; animation: crecer-linea 600ms var(--ease-out) both;
+  background: var(--exito); transform-origin: top; animation: crecer-linea 600ms var(--ease-out) both;
 }
 @keyframes crecer-linea { from { transform: scaleY(0); } }
 .etapa-marca {
@@ -393,7 +381,7 @@ p, li { text-wrap: pretty; }
   font-variant-numeric: tabular-nums;
   transition: background-color var(--medio) var(--ease-out), border-color var(--medio) var(--ease-out), color var(--medio) var(--ease-out);
 }
-.etapa.pagada .etapa-marca { background: var(--verde); border-color: var(--verde); color: white; }
+.etapa.pagada .etapa-marca { background: var(--exito); border-color: var(--exito); color: white; }
 .etapa.por_cobrar .etapa-marca { border-color: var(--verde); color: var(--verde); background: var(--tinte); }
 /* Mientras el QR espera, el único pulso es el de "Esperando tu pago" */
 .etapa.por_cobrar:has(.cobro) .etapa-marca::after { display: none; }
@@ -418,6 +406,7 @@ p, li { text-wrap: pretty; }
 .etapa-titulo span { font-weight: 650; white-space: nowrap; }
 .etapa-detalle { color: var(--gris); font-size: 0.9rem; }
 .opciones-pago { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--borde); }
+.opciones-pago .selector { display: flex; width: fit-content; }
 
 /* Momento del cobro */
 .cobro { margin-top: 1rem; padding-top: 1.1rem; border-top: 1px solid var(--borde); text-align: center; }
@@ -479,14 +468,14 @@ p, li { text-wrap: pretty; }
 /* Pago confirmado */
 .confirmacion {
   display: flex; align-items: center; gap: 0.9rem; margin-top: 0.9rem; padding: 0.9rem 1rem;
-  background: var(--exito-fondo); border: 1px solid #c4e3cf; border-radius: 12px; color: var(--exito);
+  background: var(--exito-fondo); border: 1px solid var(--exito-borde); border-radius: 12px; color: var(--exito);
   animation: entrar 300ms var(--ease-out) both;
 }
 .confirmacion strong { display: block; color: #1f5a3d; font-size: 1.02rem; }
 .confirmacion span { font-size: 0.9rem; }
 .confirmacion-icono {
   flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
-  background: #2f7d55; color: white; animation: sello 520ms var(--ease-out) 80ms both;
+  background: var(--exito); color: white; animation: sello 520ms var(--ease-out) 80ms both;
 }
 .check { width: 22px; height: 22px; }
 .check path { stroke-dasharray: 24; stroke-dashoffset: 0; }
@@ -498,7 +487,7 @@ p, li { text-wrap: pretty; }
 .exito p { color: var(--gris); margin: 0; }
 .exito-icono {
   width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 1rem; display: grid; place-items: center;
-  background: var(--verde); color: white; box-shadow: 0 0 0 8px var(--verde-claro);
+  background: var(--exito); color: white; box-shadow: 0 0 0 8px var(--exito-fondo);
   animation: sello 600ms var(--ease-out) both;
 }
 .exito-icono .check { width: 32px; height: 32px; }
@@ -642,7 +631,7 @@ p, li { text-wrap: pretty; }
   .historial li { grid-template-columns: 1fr; gap: 0; }
   .etapa { gap: 0.7rem; }
   .etapa-cuerpo, .etapa.por_cobrar .etapa-cuerpo { padding: 0.85rem 0.9rem 1rem; }
-  .selector { display: flex; }
+  .selector, .opciones-pago .selector { display: flex; width: auto; }
   .selector :is(button, label) { flex: 1; padding: 0.55rem 0.5rem; }
   .opciones-pago .boton-principal, .boton-simular { width: 100%; }
   .resumen-pedido .fila-resumen { flex-direction: column; gap: 0.6rem; }
@@ -668,51 +657,19 @@ p, li { text-wrap: pretty; }
   .chip:active, .selector :is(button, label):active, .pestanas a:active { transform: none; }
 }
 
-/* ---------- Tema: fondo negro (60), crema (30), acento (10) ----------
-   Lo que va directo sobre el fondo usa texto claro; lo que va dentro de tarjetas y bandas crema
-   conserva la tinta oscura. El acento claro es el mismo color mezclado con blanco para que se lea sobre negro. */
-:root {
-  --sobre-fondo: #f6efe5;
-  --sobre-fondo-suave: rgb(246 239 229 / 0.74);
-  --sobre-fondo-tenue: rgb(246 239 229 / 0.6);
-  --acento-claro: color-mix(in oklab, var(--acento) 55%, white);
-  --borde-oscuro: rgb(246 239 229 / 0.14);
-}
-html { scrollbar-color: #3a322c #110e0c; }
-.logo { color: var(--sobre-fondo); }
-.encabezado-sitio nav a { color: var(--sobre-fondo-suave); }
-.encabezado-sitio nav a:hover { color: var(--sobre-fondo); }
-.encabezado-sitio :focus-visible, .tipos :focus-visible, .volver:focus-visible { outline-color: var(--acento-claro); }
-.pie { color: var(--sobre-fondo-tenue); border-top-color: var(--borde-oscuro); }
-.cargando { color: var(--sobre-fondo-suave); }
-
-.hero h1, .cliente > h1, .encabezado-panel h1 { color: var(--sobre-fondo); }
-.hero h1 em { color: var(--acento-claro); }
-.hero .subtitulo, .cliente > .subtitulo-izq { color: var(--sobre-fondo-suave); }
-.cliente > .meta { color: var(--sobre-fondo-suave); }
-.cliente > .meta strong { color: var(--acento-claro); }
-.hero .boton-secundario { background: rgb(246 239 229 / 0.08); color: var(--sobre-fondo); border-color: var(--borde-oscuro); box-shadow: none; }
-.hero .boton-secundario:hover:not(:disabled) { background: rgb(246 239 229 / 0.14); border-color: rgb(246 239 229 / 0.3); }
-.hero-muestra { box-shadow: 0 2px 4px rgb(0 0 0 / 0.2), 0 30px 60px -20px rgb(0 0 0 / 0.7); }
-.hero-pila::before { background: #e9dece; border-color: transparent; }
-.volver, .panel .texto-aviso { color: var(--acento-claro); }
-.cliente .etapa:not(:last-child)::before { background: var(--borde-oscuro); }
-.cliente .etapa.pendiente .etapa-cuerpo { background: rgb(255 253 250 / 0.9); border-style: solid; border-color: transparent; }
-.cliente .etapa.pendiente .etapa-marca { background: #2a2420; border-color: #4a3f37; color: var(--sobre-fondo-suave); }
-
 /* Carril de "¿Qué vendes?": deslizable, con flechas y bordes que se desvanecen */
 .tipos { display: grid; gap: 0.5rem; }
 .tipos-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.tipos-titulo { font-size: 0.86rem; font-weight: 600; color: var(--sobre-fondo-suave); }
-.tipos-titulo span { color: var(--sobre-fondo-tenue); font-weight: 450; }
+.tipos-titulo { font-size: 0.86rem; font-weight: 600; color: var(--gris); }
+.tipos-titulo span { color: var(--gris-claro); font-weight: 450; }
 .tipos-flechas { display: flex; gap: 0.3rem; }
 .tipos-flechas button {
   width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
-  background: rgb(246 239 229 / 0.08); border: 1px solid var(--borde-oscuro); color: var(--sobre-fondo);
+  background: var(--blanco); border: 1px solid var(--borde-fuerte); color: var(--nogal);
   transition: background-color 160ms ease, transform 160ms var(--ease-out);
 }
 .tipos-flechas button:active { transform: scale(0.94); }
-@media (hover: hover) and (pointer: fine) { .tipos-flechas button:hover { background: rgb(246 239 229 / 0.16); } }
+@media (hover: hover) and (pointer: fine) { .tipos-flechas button:hover { background: var(--fondo-hundido); } }
 .tipos-carril {
   display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); justify-content: start;
   gap: 0.35rem; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 1.5rem;
@@ -723,11 +680,6 @@ html { scrollbar-color: #3a322c #110e0c; }
 .tipos-carril::-webkit-scrollbar { display: none; }
 .tipo {
   scroll-snap-align: start; white-space: nowrap;
-  color: var(--sobre-fondo-suave); background: rgb(246 239 229 / 0.07); border-color: var(--borde-oscuro);
-}
-.tipo.activo { background: var(--acento); border-color: color-mix(in oklab, var(--acento) 70%, white); color: #fff; }
-@media (hover: hover) and (pointer: fine) {
-  .tipo:hover:not(.activo) { color: var(--sobre-fondo); border-color: color-mix(in oklab, var(--acento-claro) 60%, transparent); background: rgb(246 239 229 / 0.12); }
 }
 @media (max-width: 760px) {
   .tipos-carril { margin-right: -1rem; padding-right: 2.5rem; }
@@ -746,7 +698,7 @@ html { scrollbar-color: #3a322c #110e0c; }
   background: var(--ambar-fondo); color: var(--ambar); font-size: 0.92rem;
 }
 .resumen-encabezado { margin: 0.5rem 0 0.75rem; }
-.resumen-encabezado h2 { color: var(--sobre-fondo); margin: 0; }
+.resumen-encabezado h2 { color: var(--nogal); margin: 0; }
 .datos-cuenta { display: grid; grid-template-columns: auto 1fr; gap: 0.45rem 1.25rem; margin: 0; }
 .datos-cuenta dt { color: var(--gris); font-size: 0.9rem; }
 .datos-cuenta dd { margin: 0; overflow-wrap: anywhere; }
@@ -771,13 +723,13 @@ html { scrollbar-color: #3a322c #110e0c; }
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 3rem; align-items: center;
   margin: 3.5rem 0 1rem;
 }
-.chat-texto h2 { color: var(--sobre-fondo); font-family: var(--fuente-titulo); font-size: clamp(1.6rem, 3.4vw, 2.2rem); letter-spacing: -0.015em; }
-.chat-texto p { color: var(--sobre-fondo-suave); font-size: 1.08rem; line-height: 1.6; max-width: 34rem; text-wrap: pretty; }
-.chat-pasos { color: var(--sobre-fondo); padding-left: 1.2rem; display: grid; gap: 0.5rem; margin: 1.25rem 0 0; }
-.chat-pasos li::marker { color: var(--acento-claro); font-weight: 600; }
+.chat-texto h2 { color: var(--nogal); font-family: var(--fuente-titulo); font-size: clamp(1.6rem, 3.4vw, 2.2rem); letter-spacing: -0.015em; }
+.chat-texto p { color: var(--gris); font-size: 1.08rem; line-height: 1.6; max-width: 34rem; text-wrap: pretty; }
+.chat-pasos { color: var(--nogal); padding-left: 1.2rem; display: grid; gap: 0.5rem; margin: 1.25rem 0 0; }
+.chat-pasos li::marker { color: var(--acento); font-weight: 600; }
 .telefono {
   border-radius: 30px; padding: 8px; background: #0f0d0c;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 30px 60px -20px rgb(0 0 0 / 0.6);
+  box-shadow: 0 24px 48px -20px rgb(59 42 32 / 0.4);
 }
 .telefono-cabeza {
   display: flex; gap: 0.7rem; align-items: center; padding: 0.75rem 0.9rem; border-radius: 22px 22px 0 0;
