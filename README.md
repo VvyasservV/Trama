@@ -24,7 +24,7 @@ Con Docker, desde la carpeta del repo:
 docker compose up --build --wait
 ```
 
-1. Abre http://localhost:8000 y escribe el código `prueba` en «Pruébalo como cliente».
+1. Abre http://localhost:8000, pulsa «Ver demostración» y escribe el código `prueba`.
 2. Genera el cobro del anticipo y pulsa «Simular pago». La etapa queda pagada sola.
 3. Entra al panel en http://localhost:8000/#/negocio, sin correo y con la contraseña `demo`, para verlo como negocio.
 
@@ -121,7 +121,7 @@ backend/
   tests/                pruebas (pytest)
   migraciones/          cambios al esquema de la base (Alembic)
 frontend/src/
-  Inicio.tsx            portada y demo para el jurado
+  Inicio.tsx            portada y demostración
   Cliente.tsx           página del pedido que ve el cliente
   Negocio.tsx           panel del negocio
 ENTREGA.md              textos listos para el Portal del hackatón

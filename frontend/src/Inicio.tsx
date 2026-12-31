@@ -111,11 +111,12 @@ export default function Inicio({ config }: { config: Config }) {
             para tu contador.
           </p>
           <div className="hero-acciones">
+            <a className="boton-principal" href="#/negocio/registro">Registrar mi negocio</a>
             {config.demo && (
-              <button className="boton-principal" type="button" onClick={irADemo}>Pruébalo como cliente</button>
+              <button className="boton-secundario" type="button" onClick={irADemo}>Ver demostración</button>
             )}
-            <a className={config.demo ? "boton-secundario" : "boton-principal"} href="#/negocio/registro">Registrar mi negocio</a>
           </div>
+          <p className="letra-chica">¿Vienes a pagar? Abre el enlace que te mandó el negocio.</p>
         </div>
 
         <div className="hero-lado entrada" style={{ animationDelay: "90ms" }}>
@@ -182,16 +183,16 @@ export default function Inicio({ config }: { config: Config }) {
       <div className="rejilla-2">
         {config.demo && (
           <form className="tarjeta demo" id="probar" onSubmit={probar}>
-            <h2>Pruébalo como cliente</h2>
+            <h2>Demostración</h2>
             <p>
-              Abre un pedido de muestra: una mesa de nogal de $12,000 en tres etapas. Para que la prueba no cueste, cada
+              Mira lo que ve tu cliente al abrir su enlace. Es un pedido de muestra: una mesa de nogal de $12,000 en tres etapas. Para que la prueba no cueste, cada
               etapa se cobra en {pesos(config.precio_demo ?? "1")} con CoDi real y se avisa en pantalla.
             </p>
             <label className="campo">
               Código de prueba
               <input id="codigo-prueba" value={codigo} onChange={(e) => setCodigo(e.target.value)} autoComplete="off" required />
             </label>
-            <button className="boton-principal" disabled={cargando || !codigo.trim()}>
+            <button className="boton-secundario" disabled={cargando || !codigo.trim()}>
               {cargando ? "Abriendo…" : "Abrir pedido de muestra"}
             </button>
             {error && <p className="texto-error" role="alert">{error}</p>}
@@ -206,7 +207,7 @@ export default function Inicio({ config }: { config: Config }) {
             <li>Sube la factura PPD y Trama calcula parcialidad y saldos de cada complemento de pago.</li>
             <li>Exporta todo a Excel para tu contador.</li>
           </ul>
-          <a className="boton-secundario" href="#/negocio/registro">Registrar mi negocio</a>
+          <a className="boton-principal" href="#/negocio/registro">Registrar mi negocio</a>
         </section>
       </div>
       </div>
