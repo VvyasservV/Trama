@@ -221,6 +221,7 @@ def _pedido_json(p: Pedido, cfg: Settings, publico: bool) -> dict:
         "precio_demo": str(cfg.precio_demo_mxn) if p.demo else None,
         "creado": p.creado.isoformat(),
         "negocio": p.negocio.nombre if p.negocio else cfg.negocio_nombre,
+        "puede_cobrar": cfg.es_mock or p.negocio is None or bool(p.negocio.pey_api_key_cifrada),
         "etapas": [
             {
                 "orden": e.orden, "nombre": e.nombre, "al_pagar": e.al_pagar, "monto": str(e.monto),
@@ -532,7 +533,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     def registro(datos: RegistroEntrada, request: Request, db=Depends(db_dep)):
         limitar_ip(db, request, "registro", 10, HORA)
         n = registrar(db, estado.cifrador, nombre=datos.nombre, giro=datos.giro, correo=datos.correo,
-                      clave=datos.clave, pey_api_key=datos.pey_api_key, llave_obligatoria=not cfg.es_mock)
+                      clave=datos.clave, pey_api_key=datos.pey_api_key)
         log.info("Se registró el negocio %s", n.id)
         return {"token": abrir_sesion(db, cfg, n.id), "nombre": n.nombre}
 

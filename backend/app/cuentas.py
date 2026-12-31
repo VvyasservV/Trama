@@ -56,15 +56,14 @@ def validar_clave(clave: str) -> None:
 
 
 def registrar(db: Session, cifrador: Cifrador, *, nombre: str, giro: str, correo: str, clave: str,
-              pey_api_key: str, llave_obligatoria: bool) -> Negocio:
+              pey_api_key: str) -> Negocio:
+    """La llave de pey se puede agregar después: sin ella hay pedidos, pero no cobros."""
     nombre, giro, correo, pey_api_key = nombre.strip(), giro.strip(), correo.strip().lower(), pey_api_key.strip()
     if len(nombre) < 2:
         raise TramaError("Escribe el nombre de tu negocio")
     if not CORREO.match(correo):
         raise TramaError("Ese correo no parece válido")
     validar_clave(clave)
-    if llave_obligatoria and not pey_api_key:
-        raise TramaError("Pega tu API key de pey para poder cobrar con CoDi")
     if db.scalar(select(func.count()).select_from(Negocio).where(Negocio.correo == correo)):
         raise TramaError("Ya hay un negocio con ese correo; entra con tu contraseña")
     negocio = Negocio(nombre=nombre[:120], giro=giro[:60], correo=correo, clave_hash=hash_clave(clave),
