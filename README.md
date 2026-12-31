@@ -12,8 +12,8 @@ Proyecto para el Hackatón México 2026.
 - Demo en vivo: https://trama-it3f.onrender.com
 - Manual para negocios: [docs/manual-negocios.md](docs/manual-negocios.md)
 
-Cualquier negocio se registra en `/#/negocio` con su propia API key de pey y su propio secreto de
-webhook (se guardan cifrados). Cada negocio ve solo sus pedidos y cobra con su llave; Trama no
+Cualquier negocio se registra en `/#/negocio/registro` y, cuando quiere cobrar, conecta su propia API key de pey y su
+propio secreto de webhook (se guardan cifrados). Cada negocio ve solo sus pedidos y cobra con su llave; Trama no
 recibe ni retiene el dinero. pey confirmó por escrito que este esquema cumple sus reglas.
 
 ## Pruébalo en tu equipo
@@ -33,8 +33,8 @@ mismos pasos son `make dev` y `make parar`.
 
 ## Cómo funciona
 
-1. El negocio se registra en `/#/negocio` con su propia API key de pey (se guarda cifrada) y conecta
-   su webhook en `/api/webhooks/pey/{negocio_id}`. Luego crea el pedido y lo divide en etapas (30/40/30, 50/50 o las que quiera).
+1. El negocio se registra en `/#/negocio/registro` y crea su pedido, dividido en etapas (30/40/30, 50/50 o las que
+   quiera). Para cobrar conecta su API key de pey (se guarda cifrada) y su webhook en `/api/webhooks/pey/{negocio_id}`.
    La primera etapa queda lista para cobrar.
 2. El cliente abre su enlace `/#/p/{token}` y paga con CoDi: el backend crea el cobro con
    `POST /codi/qr` (QR) o `POST /codi/pn` (al celular). El concepto que ve el cliente en su banco
@@ -100,7 +100,7 @@ stateDiagram-v2
 | Decisión | Motivo | Costo |
 |---|---|---|
 | El webhook avisa y la API de pey confirma | Un aviso firmado no basta para dar un pago por bueno | Una llamada más por pago |
-| Cada negocio usa su propia llave de pey | Trama nunca toca el dinero | Más pasos al registrarse |
+| Cada negocio usa su propia llave de pey | Trama nunca toca el dinero | Más pasos antes del primer cobro. La llave se pide después de registrarse, no antes |
 | Los pagos que no aplican se guardan | Ningún peso se pierde de vista | Hay que llevar las devoluciones |
 | Las etapas grandes se cobran en partes | Algunos bancos limitan cada operación CoDi | Más estados que cuidar |
 | Nunca se espera a pey con una transacción abierta | Si pey tarda, los demás siguen pudiendo pagar | Al volver hay que leer todo de nuevo |

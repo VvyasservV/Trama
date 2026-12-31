@@ -52,7 +52,7 @@ export function pedido(cobro: Partial<NonNullable<Pedido["etapas"][0]["cobro"]>>
   return {
     version: "v1", id: null, folio: "TR-001", token: "tok", cliente: "Ana", descripcion: "Mesa de nogal", total: "1000.00",
     cobrado: "0.00", por_cobrar: "1000.00", estado: "Esperando anticipo", liquidado: false, cancelado: false, demo: false,
-    precio_demo: null, creado: new Date(ahora).toISOString(), negocio: "Taller", avances: [],
+    precio_demo: null, creado: new Date(ahora).toISOString(), negocio: "Taller", puede_cobrar: true, avances: [],
     etapas: [{
       orden: 1, nombre: "Anticipo", al_pagar: "En producción", monto: "1000.00", pagado: "0.00", restante: "1000.00",
       estado: "por_cobrar", liquidada: null, a_cobrar: "1000.00",

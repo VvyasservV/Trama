@@ -55,6 +55,7 @@ export interface Pedido {
   precio_demo: string | null;
   creado: string;
   negocio: string;
+  puede_cobrar: boolean; // falso si el negocio aún no conecta su cuenta de pey
   etapas: Etapa[];
   avances: { fecha: string; tipo: string; texto: string }[];
   factura?: {
@@ -112,7 +113,6 @@ export interface Registro {
   giro: string;
   correo: string;
   clave: string;
-  pey_api_key: string;
 }
 
 export class ApiError extends Error {

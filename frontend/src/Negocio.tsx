@@ -4,6 +4,7 @@ import {
   type Pedido, type ResumenPedido,
 } from "./api";
 import { EstadoCarga, useCarga } from "./carga";
+import { Check } from "./Cliente";
 import Devolver from "./Devolver";
 import { NOMBRES_GIROS } from "./Inicio";
 import Tabla from "./Tabla";
@@ -51,7 +52,8 @@ export default function Negocio({ config, ruta }: { config: Config; ruta: string
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(reabrir, [reabrir]);
 
-  const acceso = <Acceso config={config} abrir={abrir} vencida={vencida} />;
+  const registro = ruta === "negocio/registro";
+  const acceso = <Acceso key={String(registro)} config={config} abrir={abrir} vencida={vencida} registro={registro} />;
   if (!cuenta) {
     if (!token || vencida) return acceso;
     if (!error) return <p className="cargando">Cargando…</p>;
@@ -70,8 +72,10 @@ export default function Negocio({ config, ruta }: { config: Config; ruta: string
     setToken("");
     irA("metricas");
   };
+  // En modo simulado se cobra sin cuenta de pey
+  const listo = config.simulado || (cuenta.llave_lista && cuenta.webhook_listo);
   const pestanas: [Vista, string][] = [
-    ["metricas", "Resumen"], ["pedidos", "Pedidos"], ["nuevo", "+ Nuevo pedido"], ["pagos", "Pagos"], ["cuenta", "Cuenta"],
+    ["metricas", "Resumen"], ["pedidos", "Pedidos"], ["pagos", "Pagos"], ["cuenta", "Cuenta"],
   ];
   // Con la sesión vencida el panel se oculta sin desmontarse, para no perder lo que se estaba escribiendo
   return (
@@ -80,25 +84,28 @@ export default function Negocio({ config, ruta }: { config: Config; ruta: string
     <div className="panel" hidden={vencida} key={cuenta.correo ?? "principal"}>
       <div className="encabezado-panel">
         <h1>{cuenta.nombre}</h1>
+        <a className="boton-secundario" href={enlaceDe("nuevo")} aria-current={vista === "nuevo" ? "page" : undefined}>+ Nuevo pedido</a>
         <nav className="pestanas" aria-label="Panel">
           {pestanas.map(([k, t]) => (
             <a key={k} href={enlaceDe(k)} className={vista === k ? "activo" : ""} aria-current={vista === k ? "page" : undefined}>{t}</a>
           ))}
-          <button className="enlace" onClick={salir}>Salir</button>
         </nav>
       </div>
-      {!cuenta.webhook_listo && vista !== "cuenta" && (
+      {/* En Resumen lo dicen los primeros pasos, y cada pedido lo dice donde importa */}
+      {!listo && (vista === "pedidos" || vista === "pagos") && (
         <div className="aviso-pendiente" role="status">
-          <span>Falta conectar tu webhook de pey para que los pagos se confirmen solos.</span>
-          <a className="enlace" href={enlaceDe("cuenta")}>Conectarlo</a>
+          <span>{cuenta.llave_lista
+            ? "Falta activar los avisos de pey para que los pagos se confirmen al momento."
+            : "Tus clientes todavía no pueden pagar: falta conectar tu cuenta de pey."}</span>
+          <a className="enlace" href={enlaceDe("cuenta")}>{cuenta.llave_lista ? "Activarlos" : "Conectarla"}</a>
         </div>
       )}
       <div key={String(vista)} className="entrada-suave">
-      {vista === "metricas" && <Metricas token={token} />}
+      {vista === "metricas" && <Metricas token={token} cuenta={cuenta} simulado={config.simulado} />}
       {vista === "pedidos" && <Lista token={token} />}
       {vista === "nuevo" && <NuevoPedido token={token} config={config} creado={irA} />}
       {vista === "pagos" && <><SinAsignar token={token} /><Pagos token={token} /></>}
-      {vista === "cuenta" && <Cuenta token={token} cuenta={cuenta} cambio={(t = token) => abrir(t, "cuenta")} />}
+      {vista === "cuenta" && <Cuenta token={token} cuenta={cuenta} simulado={config.simulado} salir={salir} cambio={(t = token) => abrir(t, "cuenta")} />}
       {typeof vista === "number" && <Detalle token={token} id={vista} />}
       </div>
     </div>
@@ -106,15 +113,14 @@ export default function Negocio({ config, ruta }: { config: Config; ruta: string
   );
 }
 
-function Acceso({ config, abrir, vencida }: {
-  config: Config; abrir: (t: string, primera?: Vista) => Promise<void>; vencida: boolean;
+function Acceso({ config, abrir, vencida, registro }: {
+  config: Config; abrir: (t: string, primera?: Vista) => Promise<void>; vencida: boolean; registro: boolean;
 }) {
-  const [modo, setModo] = useState<"entrar" | "registro">("entrar");
+  const [modo, setModo] = useState<"entrar" | "registro">(registro ? "registro" : "entrar");
   const [correo, setCorreo] = useState("");
   const [clave, setClave] = useState("");
   const [nombre, setNombre] = useState("");
   const [giro, setGiro] = useState("");
-  const [llave, setLlave] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -124,8 +130,8 @@ function Acceso({ config, abrir, vencida }: {
     setEnviando(true);
     try {
       if (modo === "registro") {
-        const r = await api.registro({ nombre, giro, correo, clave, pey_api_key: llave });
-        await abrir(r.token, "cuenta");
+        const r = await api.registro({ nombre, giro, correo, clave });
+        await abrir(r.token, "metricas");
       } else {
         const r = await api.entrar(correo, clave); // sin correo entra el negocio principal
         await abrir(r.token);
@@ -150,7 +156,7 @@ function Acceso({ config, abrir, vencida }: {
       <p className="gris">
         {modo === "entrar"
           ? "Ve tus pedidos, lo que ya cobraste y descarga todo en Excel."
-          : "Crea tu cuenta en un minuto. Los pagos llegan directo a tu cuenta de pey."}
+          : "Crea tu cuenta y arma tu primer pedido. Para cobrar, después conectas tu cuenta de pey."}
       </p>
       <form onSubmit={enviar}>
         {modo === "registro" && (
@@ -172,16 +178,6 @@ function Acceso({ config, abrir, vencida }: {
           <input type="password" value={clave} onChange={(e) => setClave(e.target.value)} required minLength={modo === "registro" ? 8 : undefined}
             autoComplete={modo === "registro" ? "new-password" : "current-password"} />
         </label>
-        {modo === "registro" && (
-          <label className="campo">API key de pey{config.simulado ? " (opcional en modo simulado)" : ""}
-            <input type="password" value={llave} onChange={(e) => setLlave(e.target.value)} required={!config.simulado}
-              autoComplete="off" spellCheck={false} />
-            <span className="letra-chica">
-              Créala en <a href="https://portal.pey.mx" target="_blank" rel="noreferrer">portal.pey.mx</a>, en Desarrollador,
-              ligada a tu cuenta CoDi. Se guarda cifrada y nadie la puede ver después.
-            </span>
-          </label>
-        )}
         <button className="boton-principal" type="submit" disabled={enviando}>
           {enviando ? "Un momento…" : modo === "entrar" ? "Entrar" : "Crear mi cuenta"}
         </button>
@@ -194,7 +190,9 @@ function Acceso({ config, abrir, vencida }: {
   );
 }
 
-function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegocio; cambio: (token?: string) => Promise<void> }) {
+function Cuenta({ token, cuenta, simulado, salir, cambio }: {
+  token: string; cuenta: CuentaNegocio; simulado: boolean; salir: () => void; cambio: (token?: string) => Promise<void>;
+}) {
   const [secreto, setSecreto] = useState("");
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -212,7 +210,7 @@ function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegoci
     try {
       await api.neg.post("cuenta/webhook", token, { secreto });
       setSecreto("");
-      setMensaje("Listo: tu webhook quedó conectado.");
+      setMensaje("Listo: los avisos de pago quedaron activos.");
       cambio();
     } catch (err) {
       setError((err as Error).message);
@@ -221,6 +219,17 @@ function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegoci
 
   return (
     <div className="rejilla-2">
+      {!cuenta.llave_lista && (
+        <CambioProtegido titulo="Conecta tu cuenta de pey" etiqueta="API key de pey" boton="Conectar" listo="Listo." principal
+          guardar={async (clave_actual, pey_api_key) => {
+            await api.neg.put("cuenta/llave", token, { clave_actual, pey_api_key });
+            await cambio();
+          }}>
+          pey genera los cobros CoDi y el dinero llega directo a tu banco. Crea tu API key
+          en <a href="https://portal.pey.mx" target="_blank" rel="noreferrer">portal.pey.mx</a>, en Desarrollador, ligada
+          a tu cuenta CoDi. Aquí se guarda cifrada y nadie la puede ver después.
+        </CambioProtegido>
+      )}
       <section className="tarjeta">
         <h2>Tu negocio</h2>
         <dl className="datos-cuenta">
@@ -229,12 +238,14 @@ function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegoci
           {cuenta.correo && <><dt>Correo</dt><dd>{cuenta.correo}</dd></>}
           {cuenta.rfc && <><dt>RFC</dt><dd>{cuenta.rfc}</dd></>}
           <dt>Llave de pey</dt><dd>{cuenta.llave_lista ? "Guardada (cifrada)" : "Sin llave: no puedes cobrar todavía"}</dd>
-          <dt>Webhook</dt><dd>{cuenta.webhook_listo ? "Conectado" : "Pendiente"}</dd>
+          <dt>Avisos de pago</dt><dd>{cuenta.webhook_listo ? "Activos" : "Pendientes"}</dd>
         </dl>
         {!cuenta.principal && <Rfc token={token} actual={cuenta.rfc} cambio={() => cambio()} />}
+        <button className="enlace cerrar-sesion" onClick={salir}>Cerrar sesión</button>
       </section>
-      <section className="tarjeta">
-        <h2>Conecta tu webhook</h2>
+      {/* En pey el webhook es de cada llave: sin llave todavía no hay nada que activar */}
+      {(cuenta.llave_lista || simulado) && <section className="tarjeta">
+        <h2>Activa los avisos de pago</h2>
         {cuenta.principal ? (
           <p className="gris">El webhook del negocio principal se configura en las variables de entorno del servidor.</p>
         ) : (
@@ -259,10 +270,10 @@ function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegoci
             {error && <p className="texto-error" role="alert">{error}</p>}
           </>
         )}
-      </section>
+      </section>}
       {!cuenta.principal && (
         <>
-          <CambioProtegido titulo="Cambia tu llave de pey" etiqueta="Nueva API key de pey" boton="Cambiar llave"
+          {cuenta.llave_lista && <CambioProtegido titulo="Cambia tu llave de pey" etiqueta="Nueva API key de pey" boton="Cambiar llave"
             listo="Listo. Ahora crea el webhook de la llave nueva y pega su secreto."
             guardar={async (clave_actual, pey_api_key) => {
               await api.neg.put("cuenta/llave", token, { clave_actual, pey_api_key });
@@ -270,7 +281,7 @@ function Cuenta({ token, cuenta, cambio }: { token: string; cuenta: CuentaNegoci
             }}>
             Hazlo antes de borrar la llave anterior en pey, para registrar los pagos que falten. Los cobros abiertos
             se cancelan y tus clientes tendrán que generar otro.
-          </CambioProtegido>
+          </CambioProtegido>}
           <CambioProtegido titulo="Cambia tu contraseña" etiqueta="Nueva contraseña" boton="Cambiar contraseña" minimo={8}
             listo="Listo. Se cerraron las demás sesiones."
             guardar={async (clave_actual, clave_nueva) => {
@@ -312,8 +323,8 @@ function Rfc({ token, actual, cambio }: { token: string; actual: string; cambio:
   );
 }
 
-function CambioProtegido({ titulo, etiqueta, boton, listo, minimo, guardar, children }: {
-  titulo: string; etiqueta: string; boton: string; listo: string; minimo?: number;
+function CambioProtegido({ titulo, etiqueta, boton, listo, minimo, principal, guardar, children }: {
+  titulo: string; etiqueta: string; boton: string; listo: string; minimo?: number; principal?: boolean;
   guardar: (claveActual: string, nuevo: string) => Promise<void>; children: React.ReactNode;
 }) {
   const [actual, setActual] = useState("");
@@ -349,7 +360,7 @@ function CambioProtegido({ titulo, etiqueta, boton, listo, minimo, guardar, chil
           <input type="password" value={nuevo} onChange={(e) => setNuevo(e.target.value)} required minLength={minimo}
             autoComplete={minimo ? "new-password" : "off"} spellCheck={false} />
         </label>
-        <button className="boton-secundario" type="submit" disabled={enviando}>{enviando ? "Un momento…" : boton}</button>
+        <button className={principal ? "boton-principal" : "boton-secundario"} type="submit" disabled={enviando}>{enviando ? "Un momento…" : boton}</button>
       </form>
       {mensaje && <p className="texto-aviso" role="status">{mensaje}</p>}
       {error && <p className="texto-error" role="alert">{error}</p>}
@@ -466,6 +477,8 @@ function NuevoPedido({ token, config, creado }: { token: string; config: Config;
   const [descripcion, setDescripcion] = useState("");
   const [total, setTotal] = useState("");
   const [etapas, setEtapas] = useState<EtapaForm[]>(PLANTILLAS["30 / 40 / 30"]);
+  const [plantilla, setPlantilla] = useState<string | null>("30 / 40 / 30"); // null si se cambió a mano
+  const [personalizando, setPersonalizando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
@@ -474,8 +487,12 @@ function NuevoPedido({ token, config, creado }: { token: string; config: Config;
   const montos = repartir(totalNum, etapas);
   const limite = Number(config.limite_cobro);
 
+  const editar = (f: (es: EtapaForm[]) => EtapaForm[]) => {
+    setPlantilla(null);
+    setEtapas(f);
+  };
   const cambiar = (i: number, campo: keyof EtapaForm, valor: string) =>
-    setEtapas((es) => es.map((e, j) => (j === i ? { ...e, [campo]: valor } : e)));
+    editar((es) => es.map((e, j) => (j === i ? { ...e, [campo]: valor } : e)));
 
   const guardar = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -508,10 +525,25 @@ function NuevoPedido({ token, config, creado }: { token: string; config: Config;
         <h3>Etapas de pago</h3>
         <div className="plantillas">
           {Object.keys(PLANTILLAS).map((k) => (
-            <button type="button" key={k} className="chip" onClick={() => setEtapas(PLANTILLAS[k])}>{k}</button>
+            <button type="button" key={k} className={`chip${plantilla === k ? " activo" : ""}`} aria-pressed={plantilla === k}
+              onClick={() => { setEtapas(PLANTILLAS[k]); setPlantilla(k); setPersonalizando(false); }}>{k}</button>
           ))}
         </div>
       </div>
+      {!personalizando ? (
+        <>
+          <ul className="reparto" aria-label="Etapas de pago">
+            {etapas.map((e, i) => (
+              <li key={i}>
+                <span>{e.nombre} <span className="gris">· {e.pct}%</span></span>
+                {totalNum > 0 && <strong>{pesos(montos[i])}{montos[i] > limite && <span className="aviso-chico"> · en partes</span>}</strong>}
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="enlace personalizar" onClick={() => setPersonalizando(true)}>Personalizar etapas</button>
+        </>
+      ) : (
+      <>
       <Tabla clase="etapas-form" columnas={["Etapa", "%", "Monto", "Al pagar, el cliente ve…", ""]} filas={etapas.map((e, i) => ({
         clave: i,
         celdas: [
@@ -524,16 +556,18 @@ function NuevoPedido({ token, config, creado }: { token: string; config: Config;
           <input value={e.al_pagar} onChange={(ev) => cambiar(i, "al_pagar", ev.target.value)} maxLength={80} aria-label="Estado al pagar" />,
           etapas.length > 1 && (
             <button type="button" className="enlace" aria-label={`Quitar ${e.nombre || `etapa ${i + 1}`}`}
-              onClick={() => setEtapas((es) => es.filter((_, j) => j !== i))}>quitar</button>
+              onClick={() => editar((es) => es.filter((_, j) => j !== i))}>quitar</button>
           ),
         ],
       }))} />
       <div className="fila-resumen">
         {etapas.length < 6
-          ? <button type="button" className="enlace" onClick={() => setEtapas((es) => [...es, { nombre: "", pct: "0", al_pagar: "" }])}>+ Agregar etapa</button>
+          ? <button type="button" className="enlace" onClick={() => editar((es) => [...es, { nombre: "", pct: "0", al_pagar: "" }])}>+ Agregar etapa</button>
           : <span />}
         <span className={suma === 100 ? "gris" : "texto-error"}>Suma: {suma}%</span>
       </div>
+      </>
+      )}
       <button className="boton-principal" disabled={guardando}>{guardando ? "Creando…" : "Crear pedido"}</button>
       {error && <p className="texto-error" role="alert">{error}</p>}
     </form>
@@ -556,7 +590,10 @@ function Detalle({ token, id }: { token: string; id: number }) {
   if (!p) return <EstadoCarga carga={carga} />;
   const enlace = `${window.location.origin}/#/p/${p.token}`;
   const siguiente = p.etapas.find((e) => e.estado === "pendiente");
-  const hayPorCobrar = p.etapas.some((e) => e.estado === "por_cobrar");
+  const porCobrar = p.etapas.find((e) => e.estado === "por_cobrar");
+  const nombre = p.cliente.split(" ")[0];
+  // Un solo botón destacado: conectar pey, mandar el enlace o pedir la siguiente etapa
+  const mandar = p.puede_cobrar && !!porCobrar && !p.cancelado;
 
   const accion = async (f: () => Promise<Pedido | { pedido: Pedido; avisos: string[] }>) => {
     setMensaje(null);
@@ -581,7 +618,7 @@ function Detalle({ token, id }: { token: string; id: number }) {
       </a>
       <EstadoCarga carga={carga} />
       <section className="tarjeta">
-        <div className="fila-resumen">
+        <div className="fila-resumen apilada">
           <div>
             <h2>{p.cliente} · {p.descripcion}</h2>
             <p className="meta">Pedido {p.folio}{p.demo ? " · demo" : ""}</p>
@@ -592,15 +629,22 @@ function Detalle({ token, id }: { token: string; id: number }) {
             <strong>{pesos(p.cobrado)} <span className="gris">de {pesos(p.total)}</span></strong>
           </div>
         </div>
+        {!p.puede_cobrar && !p.cancelado && (
+          <div className="siguiente-paso">
+            <p>Para que {nombre} pueda pagar, primero conecta tu cuenta de pey.</p>
+            <a className="boton-principal" href={enlaceDe("cuenta")}>Conectar pey</a>
+          </div>
+        )}
+        {mandar && <p className="siguiente-paso">Mándale el enlace a {nombre} para que pague “{porCobrar.nombre}” ({pesos(porCobrar.restante)}).</p>}
         <div className="enlace-cliente">
-          <input readOnly value={enlace} aria-label="Enlace para el cliente" onFocus={(e) => e.target.select()} />
+          <a className={`${mandar ? "boton-principal" : "boton-secundario"} boton-whatsapp`} href={`https://wa.me/?text=${encodeURIComponent(
+            `Hola ${nombre}, aquí puedes ver tu pedido ${p.folio} de ${p.negocio} y pagar cada etapa con CoDi desde tu banco: ${enlace}`,
+          )}`} target="_blank" rel="noreferrer">Mandar por WhatsApp</a>
           <button className="boton-secundario" onClick={async () => {
             setMensaje(await copiar(enlace) ? "Enlace copiado" : "No se pudo copiar. Selecciona el enlace y cópialo a mano.");
           }}>Copiar enlace</button>
-          <a className="boton-secundario boton-whatsapp" href={`https://wa.me/?text=${encodeURIComponent(
-            `Hola ${p.cliente.split(" ")[0]}, aquí puedes ver tu pedido ${p.folio} de ${p.negocio} y pagar cada etapa con CoDi desde tu banco: ${enlace}`,
-          )}`} target="_blank" rel="noreferrer">Mandar por WhatsApp</a>
           <a className="boton-secundario" href={`#/p/${p.token}`} target="_blank" rel="noreferrer">Ver como cliente</a>
+          <input readOnly value={enlace} aria-label="Enlace para el cliente" onFocus={(e) => e.target.select()} />
         </div>
         <button className="enlace" onClick={() => {
           if (window.confirm("El enlace actual dejará de funcionar y tendrás que mandar el nuevo. ¿Generar otro?")) {
@@ -618,13 +662,13 @@ function Detalle({ token, id }: { token: string; id: number }) {
               {e.estado === "pagada" ? "pagada" : e.estado === "por_cobrar" ? (e.cobro?.estado === "pendiente" ? "esperando pago" : "por cobrar") : "pendiente"}
             </span>],
         }))} />
-        {siguiente && !hayPorCobrar && !p.cancelado && (
+        {siguiente && !porCobrar && !p.cancelado && (
           <div className="habilitar">
             <label className="campo ancho">
               Nota para el cliente (opcional)
               <input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} placeholder="Ya terminamos el armado; falta el acabado." />
             </label>
-            <button className="boton-principal" onClick={() => accion(async () => {
+            <button className={p.puede_cobrar ? "boton-principal" : "boton-secundario"} onClick={() => accion(async () => {
               const r = await api.neg.post<Pedido>(`pedidos/${p.id}/etapas/${siguiente.orden}/habilitar`, token, { texto: nota });
               setNota("");
               return r;
@@ -701,6 +745,8 @@ interface Metricas {
   cobros: { generados: number; pagados: number; expirados: number; qr: number; push: number };
   conversion_cobro_a_pago: number | null; mediana_seg_qr_a_pago: number | null; mediana_seg_etapa_a_pago: number | null;
   comision_tarjeta_evitada_est_mxn: string; supuesto_tarjeta: string;
+  toca_pagar_mxn: string; pendientes_total: number;
+  pendientes: { id: number; folio: string; cliente: string; etapa: string; monto: string; desde: string | null; toca: "pagar" | "avisar" }[];
   pagos_por_hora: number[]; pagos_por_dia: { dia: string; pagos: number }[]; devoluciones_pendientes: number;
 }
 
@@ -708,55 +754,124 @@ const duracion = (s: number | null) => s === null ? "—" : s < 120 ? `${Math.ro
 
 const cadaMedioMinuto = () => 30_000;
 
-function Metricas({ token }: { token: string }) {
+function hace(fecha: string) {
+  const dias = Math.floor((Date.now() - new Date(fecha).getTime()) / 86_400_000);
+  return dias < 1 ? "desde hoy" : `hace ${dias} ${dias === 1 ? "día" : "días"}`;
+}
+
+function PrimerosPasos({ pedidos, cuenta, simulado }: { pedidos: number; cuenta: CuentaNegocio; simulado: boolean }) {
+  const pasos = [
+    { hecho: pedidos > 0, vista: "nuevo" as Vista, titulo: "Crea tu primer pedido", boton: "Crear mi primer pedido",
+      ayuda: "Solo pide cliente, total y descripción. Las etapas ya vienen listas." },
+    ...(simulado ? [] : [{ hecho: cuenta.llave_lista, vista: "cuenta" as Vista, titulo: "Conecta tu cuenta de pey", boton: "Conectar pey",
+      ayuda: "Con ella se generan los cobros CoDi. Sin ella tus clientes no pueden pagar." },
+    { hecho: cuenta.webhook_listo, vista: "cuenta" as Vista, titulo: "Activa los avisos de pago", boton: "Activar avisos",
+      ayuda: "Así cada pago se confirma al momento." }]), // el simulador cobra sin cuenta de pey
+  ];
+  const sigue = pasos.findIndex((p) => !p.hecho);
+  if (sigue < 0) return null;
+  return (
+    <section className="tarjeta primeros-pasos">
+      <h2>Primeros pasos</h2>
+      <ol aria-label="Primeros pasos">
+        {pasos.map((p, i) => (
+          <li key={p.titulo} data-estado={p.hecho ? "hecho" : i === sigue ? "sigue" : "falta"}>
+            <span className="paso-marca" aria-hidden="true">{p.hecho ? <Check /> : i + 1}</span>
+            <div>
+              <strong>{p.titulo}{p.hecho && <span className="solo-lector"> (listo)</span>}</strong>
+              {!p.hecho && <span className="gris">{p.ayuda}</span>}
+              {i === sigue && <a className="boton-principal" href={enlaceDe(p.vista)}>{p.boton}</a>}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Pendientes({ m }: { m: Metricas }) {
+  const debe = Number(m.toca_pagar_mxn) > 0;
+  return (
+    <section className="tarjeta">
+      <h2>{debe ? `${pesos(m.toca_pagar_mxn)} por pagar ahora` : "Nadie te debe por ahora"}</h2>
+      {m.devoluciones_pendientes > 0 && (
+        <p className="texto-error">{m.devoluciones_pendientes === 1 ? "Tienes 1 pago" : `Tienes ${m.devoluciones_pendientes} pagos`} por devolver. <a href={enlaceDe("pagos")}>Ver Pagos</a></p>
+      )}
+      {m.pendientes.length > 0 && (
+        <ul className="pendientes">
+          {m.pendientes.map((p) => {
+            const accion = p.toca === "pagar" ? "Recordarle" : "Pedirle el pago";
+            return (
+              <li key={p.id}>
+                <div>
+                  <strong>{p.cliente}</strong>
+                  <span className="gris">{p.etapa} · {p.toca === "avisar" ? "avísale cuando toque" : p.desde ? hace(p.desde) : "ya puede pagar"}</span>
+                </div>
+                <span className="monto">{pesos(p.monto)}</span>
+                <a className="boton-secundario" href={enlaceDe(p.id)} aria-label={`${accion} a ${p.cliente}`}>{accion}</a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {m.pendientes_total > m.pendientes.length && (
+        <a className="enlace" href={enlaceDe("pedidos")}>Ver todos los pedidos ({m.pendientes_total} pendientes)</a>
+      )}
+    </section>
+  );
+}
+
+function Metricas({ token, cuenta, simulado }: { token: string; cuenta: CuentaNegocio; simulado: boolean }) {
   const carga = useCarga(useCallback(() => api.neg.get<Metricas>("metricas", token), [token]), cadaMedioMinuto);
   const m = carga.datos;
   if (!m) return <EstadoCarga carga={carga} />;
   const maxH = Math.max(1, ...m.pagos_por_hora);
   const maxD = Math.max(1, ...m.pagos_por_dia.map((d) => d.pagos));
+  const reales = m.pedidos - m.pedidos_demo;
   return (
     <>
-      <div className="fila-resumen resumen-encabezado">
-        <h2>Resumen</h2>
-        <Descargar token={token} clase="boton-secundario" texto="Descargar Excel" />
-      </div>
+      <h2 className="solo-lector">Resumen</h2>
       <EstadoCarga carga={carga} />
-      <div className="kpis">
-        <div className="kpi"><span className="kpi-valor">{pesos(m.cobrado_mxn)}</span><span className="kpi-etiqueta">cobrado de {pesos(m.vendido_mxn)} vendido</span></div>
-        <div className="kpi"><span className="kpi-valor">{pesos(m.por_cobrar_mxn)}</span><span className="kpi-etiqueta">por cobrar</span></div>
-        <div className="kpi"><span className="kpi-valor">{duracion(m.mediana_seg_etapa_a_pago)}</span><span className="kpi-etiqueta">mediana de “toca pagar” a pagado</span></div>
-        <div className="kpi"><span className="kpi-valor">{duracion(m.mediana_seg_qr_a_pago)}</span><span className="kpi-etiqueta">mediana de QR a pago</span></div>
-      </div>
-      <div className="rejilla-2">
-        <section className="tarjeta">
-          <h2>Cobros</h2>
-          <p>{m.cobros.pagados} pagados de {m.cobros.generados} generados · {m.cobros.expirados} vencidos ·
-            conversión {m.conversion_cobro_a_pago === null ? "—" : `${Math.round(m.conversion_cobro_a_pago * 100)}%`}</p>
-          <p className="gris">{m.cobros.qr} por QR · {m.cobros.push} al celular · {m.pedidos} pedidos ({m.pedidos_demo} demo) · {m.liquidados} liquidados</p>
-          {m.devoluciones_pendientes > 0 && <p className="texto-error">{m.devoluciones_pendientes} pagos por devolver. <a href={enlaceDe("pagos")}>Ver Pagos</a></p>}
-        </section>
-        <section className="tarjeta">
-          <h2>Lo que costaría con tarjeta</h2>
+      <PrimerosPasos pedidos={reales} cuenta={cuenta} simulado={simulado} />
+      {reales > 0 && (
+        <>
+          <Pendientes m={m} />
+          <div className="kpis">
+            <div className="kpi"><span className="kpi-valor">{pesos(m.cobrado_mxn)}</span><span className="kpi-etiqueta">ya cobraste, de {pesos(m.vendido_mxn)} vendidos</span></div>
+            <div className="kpi"><span className="kpi-valor">{pesos(m.por_cobrar_mxn)}</span><span className="kpi-etiqueta">falta cobrar, contando etapas que aún no tocan</span></div>
+            {m.mediana_seg_etapa_a_pago !== null && (
+              <div className="kpi"><span className="kpi-valor">{duracion(m.mediana_seg_etapa_a_pago)}</span><span className="kpi-etiqueta">suele tardar un cliente en pagar</span></div>
+            )}
+          </div>
+        </>
+      )}
+      {m.cobros.generados > 0 && (
+        <details className="tarjeta estadisticas">
+          <summary>Ver más números</summary>
+          <h3>Cobros</h3>
+          <p>
+            Generaste {m.cobros.generados} ({m.cobros.qr} por QR y {m.cobros.push} al celular): {m.cobros.pagados} se pagaron y {m.cobros.expirados} vencieron.
+            {m.mediana_seg_qr_a_pago !== null && ` Desde que aparece el cobro, suelen pagarlo en ${duracion(m.mediana_seg_qr_a_pago)}.`}
+          </p>
+          <p className="gris">{m.pedidos} pedidos ({m.pedidos_demo} de demostración), {m.liquidados} liquidados.</p>
+          <h3>Lo que costaría con tarjeta</h3>
           <p className="numero-grande">{pesos(m.comision_tarjeta_evitada_est_mxn)}</p>
-          <p className="letra-chica">Comisiones estimadas evitadas con el supuesto {m.supuesto_tarjeta} por cobro. Recibido con CoDi: {pesos(m.recibido_codi_mxn)}.</p>
-        </section>
-      </div>
-      <section className="tarjeta">
-        <h2>Pagos por hora (CDMX)</h2>
-        <div className="barras" role="img" aria-label="Pagos por hora">
-          {m.pagos_por_hora.map((v, h) => (
-            <div key={h} className="barra-col" title={`${h}:00 · ${v}`}><div className="barra" style={{ height: `${(v / maxH) * 100}%` }} /><span>{h % 3 === 0 ? h : ""}</span></div>
-          ))}
-        </div>
-      </section>
-      <section className="tarjeta">
-        <h2>Pagos en los últimos 14 días</h2>
-        <div className="barras" role="img" aria-label="Pagos por día">
-          {m.pagos_por_dia.map((d) => (
-            <div key={d.dia} className="barra-col" title={`${d.dia} · ${d.pagos}`}><div className="barra" style={{ height: `${(d.pagos / maxD) * 100}%` }} /><span>{d.dia.slice(8)}</span></div>
-          ))}
-        </div>
-      </section>
+          <p className="letra-chica">Comisiones estimadas que no pagaste, con el supuesto {m.supuesto_tarjeta} por cobro. Recibido con CoDi: {pesos(m.recibido_codi_mxn)}.</p>
+          <h3>Pagos por hora (CDMX)</h3>
+          <div className="barras" role="img" aria-label="Pagos por hora">
+            {m.pagos_por_hora.map((v, h) => (
+              <div key={h} className="barra-col" title={`${h}:00 · ${v}`}><div className="barra" style={{ height: `${(v / maxH) * 100}%` }} /><span>{h % 3 === 0 ? h : ""}</span></div>
+            ))}
+          </div>
+          <h3>Pagos en los últimos 14 días</h3>
+          <div className="barras" role="img" aria-label="Pagos por día">
+            {m.pagos_por_dia.map((d) => (
+              <div key={d.dia} className="barra-col" title={`${d.dia} · ${d.pagos}`}><div className="barra" style={{ height: `${(d.pagos / maxD) * 100}%` }} /><span>{d.dia.slice(8)}</span></div>
+            ))}
+          </div>
+          <p><Descargar token={token} clase="boton-secundario" texto="Descargar Excel" /></p>
+        </details>
+      )}
     </>
   );
 }

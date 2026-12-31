@@ -185,3 +185,54 @@ test("el botón de la demo muestra su error", async () => {
   await avanzar(0);
   screen.getByText("No se pudo avisar");
 });
+
+describe("lo primero es pagar", () => {
+  const antes = (a: Element, b: Element) => expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  test("lo que toca pagar va antes que el avance y las etapas", async () => {
+    servidor({ [PEDIDO]: [200, pedido(null)] });
+    await abrir();
+    screen.getByRole("heading", { name: "Te toca pagar: Anticipo" });
+    antes(screen.getByRole("button", { name: /^Pagar/ }), screen.getByRole("progressbar"));
+    antes(screen.getByRole("progressbar"), document.querySelector(".etapas")!);
+  });
+  test("al pagar, la confirmación queda donde estaba el cobro", async () => {
+    const s = servidor({ [PEDIDO]: [200, pedido({})], [ESTADO]: [200, { version: "v2" }] });
+    await abrir();
+    s.rutas[PEDIDO] = [200, pedido(null, { version: "v2", cobrado: "1000.00", etapas: [{ ...pedido(null).etapas[0], pagado: "1000.00", restante: "0.00", estado: "pagada" }] })];
+    await avanzar(3_000);
+    antes(screen.getByText(/¡Pago recibido/), screen.getByRole("progressbar"));
+  });
+  test("si no toca pagar, dice quién avisa y de qué", async () => {
+    servidor({ [PEDIDO]: [200, pedido(null, { etapas: [{ ...pedido(null).etapas[0], estado: "pendiente" }] })] });
+    await abrir();
+    screen.getByText(/Por ahora no tienes nada que pagar. Taller te avisará cuando toque Anticipo/);
+  });
+  test("sin los 10 dígitos dice qué falta en vez de dejar el botón apagado", async () => {
+    usarTactil(true);
+    const s = servidor({ [PEDIDO]: [200, pedido(null)] });
+    await abrir();
+    fireEvent.click(screen.getByRole("button", { name: /^Pagar/ }));
+    screen.getByText("Escribe los 10 dígitos de tu celular.");
+    expect(document.activeElement).toBe(screen.getByLabelText(/Celular registrado/));
+    expect(s.pedidas).toEqual([PEDIDO]);
+  });
+});
+
+describe("quien paga por primera vez", () => {
+  test("puede ver cómo se paga con CoDi según la forma que eligió", async () => {
+    servidor({ [PEDIDO]: [200, pedido(null)] });
+    await abrir();
+    const ayuda = screen.getByText("¿Primera vez con CoDi?").closest("details")!;
+    expect(ayuda.open).toBe(false);
+    expect(ayuda.textContent).toMatch(/escanea/i);
+    fireEvent.click(screen.getByRole("radio", { name: "Cobro a mi celular" }));
+    expect(ayuda.textContent).toMatch(/solicitud/i);
+    expect(ayuda.textContent).toContain("$1,000.00");
+  });
+  test("si el negocio aún no puede cobrar, no le pide pagar", async () => {
+    servidor({ [PEDIDO]: [200, pedido(null, { puede_cobrar: false })] });
+    await abrir();
+    screen.getByText(/Taller todavía no activa sus cobros/);
+    expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
+  });
+});

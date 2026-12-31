@@ -3,8 +3,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function sinErroresDeAccesibilidad(page: Page) {
   // Las animaciones de entrada dejan el texto a medio aparecer y falsean el contraste
+  // Las que están dentro de un <details> cerrado no avanzan hasta que se abre
   await page.evaluate(() => Promise.allSettled(document.getAnimations()
-    .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)).then(() => undefined));
+    .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity && (a.effect as KeyframeEffect).target?.checkVisibility()).map((a) => a.finished)).then(() => undefined));
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect.soft(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
 }
@@ -163,4 +164,47 @@ test("si la red se cae mientras espera, lo dice y el QR sigue ahí", async ({ pa
   await expect(page.getByRole("img", { name: "Código QR CoDi para pagar" })).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByText(/Sin conexión/)).toHaveCount(0, { timeout: 10_000 });
+});
+
+test("en un celular chico el botón de pagar se ve sin bajar", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "es del celular");
+  await page.setViewportSize({ width: 375, height: 667 });
+  await entrar(page);
+  const real = await crearPedido(page, "Ana Ruiz");
+  const demo = await (await page.request.post("/api/demo", { data: { codigo: "prueba" } })).json();
+  for (const enlace of [real, `/#/p/${demo.token}`]) {
+    await page.goto(enlace);
+    // El aviso de modo simulado no sale en producción
+    await page.addStyleTag({ content: ".aviso-simulado { display: none !important }" });
+    await expect(page.getByRole("button", { name: /^Pagar/ })).toBeInViewport({ ratio: 1 });
+  }
+  await page.getByText("¿Primera vez con CoDi?").click();
+  await cabe(page);
+  await sinErroresDeAccesibilidad(page);
+});
+
+test("un negocio nuevo llega a su primer pedido", async ({ page, isMobile }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Registrar mi negocio" }).first().click();
+  await page.getByLabel("Nombre del negocio").fill("Flores Lupita");
+  await page.getByLabel("Correo").fill(`lupita-${isMobile ? "cel" : "pc"}-${Date.now()}@ejemplo.mx`);
+  await page.getByLabel("Contraseña").fill("flores-2026");
+  await sinErroresDeAccesibilidad(page);
+  await page.getByRole("button", { name: "Crear mi cuenta" }).click();
+  await expect(page.getByRole("heading", { name: "Primeros pasos" })).toBeVisible();
+  await cabe(page);
+  await sinErroresDeAccesibilidad(page);
+  await page.getByRole("link", { name: "Crear mi primer pedido" }).click();
+  await page.getByLabel("Cliente", { exact: true }).fill("Ana Ruiz");
+  await page.getByLabel("Total (MXN)").fill("1000");
+  await page.getByLabel("Descripción").fill("Arreglo para boda");
+  await cabe(page);
+  await sinErroresDeAccesibilidad(page);
+  await page.getByRole("button", { name: "Crear pedido" }).click();
+  await expect(page.getByRole("link", { name: "Mandar por WhatsApp" })).toBeVisible();
+  await cabe(page);
+  await sinErroresDeAccesibilidad(page);
+  await page.getByRole("link", { name: "Resumen", exact: true }).click();
+  await expect(page.getByText("$300.00 por pagar ahora")).toBeVisible();
+  await sinErroresDeAccesibilidad(page);
 });

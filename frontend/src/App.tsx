@@ -72,7 +72,8 @@ export default function App() {
           Trama
         </a>
         <nav>
-          <a href="#/negocio">Panel del negocio</a>
+          {/* Quien abre su pedido viene a pagar, no a administrar un negocio */}
+          {!ruta.startsWith("p/") && <a href="#/negocio">Panel del negocio</a>}
           <a href="#/privacidad">Privacidad</a>
         </nav>
       </header>
