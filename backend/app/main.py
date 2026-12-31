@@ -21,9 +21,12 @@ from standardwebhooks.webhooks import Webhook, WebhookVerificationError
 
 from .cfdi.muestras import cfdi_xml
 from .cfdi.parser import CfdiError, parse_cfdi
+from .conciliar import conciliar
 from .config import Settings, get_settings
 from .cuentas import Cuenta, emitir_sesion, entrar, leer_sesion, registrar
-from .db import CERO, Cobro, Etapa, Factura, Negocio, Pago, Pedido, ahora, crear_motor, sesiones_async
+from .db import (
+    CERO, Cobro, Etapa, Factura, Negocio, Pago, PagoSinAsignar, Pedido, ahora, crear_motor, sesiones_async,
+)
 from .excel import exportar
 from .pagos import (
     EtapaIn, TramaError, agregar_nota, bloquear_pedido, comision_tarjeta, crear_cobro, crear_pedido,
@@ -93,6 +96,8 @@ class PedidoEntrada(BaseModel):
 class CobroEntrada(BaseModel):
     metodo: str = "qr"
     telefono: str | None = None
+    # Para corregir el número: deja sin mostrar el cobro anterior y crea otro
+    reemplazar: bool = False
 
 
 class TextoEntrada(BaseModel):
@@ -134,7 +139,7 @@ def _cobro_json(c: Cobro) -> dict:
         "id": c.id, "metodo": c.metodo, "estado": c.estado, "monto": str(c.monto),
         "creado": c.creado.isoformat(), "expira": c.expira.isoformat(),
         "pagado": c.pagado.isoformat() if c.pagado else None,
-        "qr_string": c.qr_string, "qr_image": c.qr_image,
+        "qr_string": c.qr_string, "qr_image": c.qr_image, "telefono": c.telefono_ultimos4,
     }
 
 
@@ -193,16 +198,24 @@ def limpiar(estado: Estado) -> None:
     with estado.SesionAsync() as db:
         for pago in db.scalars(select(Pago).where(Pago.clabe_cifrada.is_not(None), Pago.pagado < limite)):
             pago.clabe_cifrada = None
+        for sin in db.scalars(select(PagoSinAsignar).where(PagoSinAsignar.clabe_cifrada.is_not(None),
+                                                           PagoSinAsignar.pagado < limite)):
+            sin.clabe_cifrada = None
         db.commit()
 
 
-async def _limpieza_periodica(estado: Estado) -> None:
+async def _limpieza(estado: Estado) -> None:
+    limpiar(estado)
+
+
+async def _cada(segundos: int, tarea, estado: Estado) -> None:
+    """Corre la tarea al arrancar y luego cada tanto. Un error no la detiene."""
     while True:
         try:
-            limpiar(estado)
+            await tarea(estado)
         except Exception:  # noqa: BLE001
-            log.exception("Falló la limpieza")
-        await asyncio.sleep(3600)
+            log.exception("Falló la tarea %s", tarea.__name__)
+        await asyncio.sleep(segundos)
 
 
 # ---------------------------------------------------------------- app
@@ -213,9 +226,11 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
-        tarea = asyncio.create_task(_limpieza_periodica(estado))
+        tareas = [asyncio.create_task(_cada(3600, _limpieza, estado)),
+                  asyncio.create_task(_cada(300, conciliar, estado))]
         yield
-        tarea.cancel()
+        for tarea in tareas:
+            tarea.cancel()
 
     app = FastAPI(title="Trama", lifespan=lifespan, docs_url="/api/docs" if cfg.es_mock else None,
                   redoc_url=None, openapi_url="/api/openapi.json" if cfg.es_mock else None)
@@ -314,7 +329,8 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     async def pagar_etapa(token: str, orden: int, datos: CobroEntrada):
         with estado.SesionAsync() as db:
             p = por_token(db, token)
-            await crear_cobro(db, estado.pey_de(p.negocio), cfg, etapa_de(p, orden), datos.metodo, datos.telefono)
+            await crear_cobro(db, estado.pey_de(p.negocio), cfg, etapa_de(p, orden), datos.metodo, datos.telefono,
+                              datos.reemplazar)
             db.refresh(p)
             return _pedido_json(p, cfg, publico=True)
 
@@ -584,6 +600,40 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     def marcar_devuelto(pago_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
         pago = pago_de(db, pago_id, cuenta)
         pago.devuelto, pago.clabe_cifrada = True, None
+        db.commit()
+        return {"ok": True}
+
+    def sin_asignar_de(db, pago_id: int, cuenta: Cuenta) -> PagoSinAsignar:
+        pago = db.get(PagoSinAsignar, pago_id)
+        if not pago or pago.negocio_id != cuenta.id:
+            raise HTTPException(404, "pago no existe")
+        return pago
+
+    @app.get("/api/negocio/pagos-sin-asignar")
+    def lista_sin_asignar(cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        """Pagos que entraron con la llave del negocio y no son de ningún pedido."""
+        consulta = (select(PagoSinAsignar).where(PagoSinAsignar.negocio_id == cuenta.id,
+                                                 PagoSinAsignar.resuelto.is_(False))
+                    .order_by(PagoSinAsignar.id.desc()).limit(100))
+        return [{
+            "id": p.id, "monto": str(p.monto), "moneda": p.moneda, "concepto": p.concepto,
+            "pagado": p.pagado.astimezone(CDMX).isoformat(timespec="seconds"), "clave_rastreo": p.clave_rastreo,
+            "clabe": f"••••{p.clabe_ultimos4}" if p.clabe_ultimos4 else None,
+            "clabe_disponible": p.clabe_cifrada is not None,
+        } for p in db.scalars(consulta)]
+
+    @app.post("/api/negocio/pagos-sin-asignar/{pago_id}/clabe")
+    def ver_clabe_sin_asignar(pago_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        pago = sin_asignar_de(db, pago_id, cuenta)
+        if not pago.clabe_cifrada:
+            raise HTTPException(404, "No hay CLABE guardada para ese pago")
+        log.info("Se consultó la CLABE del pago sin asignar %s", pago_id)
+        return {"clabe": estado.cifrador.descifrar_texto(pago.clabe_cifrada), "monto": str(pago.monto)}
+
+    @app.post("/api/negocio/pagos-sin-asignar/{pago_id}/resuelto")
+    def marcar_resuelto(pago_id: int, cuenta: Cuenta = Depends(negocio_dep), db=Depends(db_dep)):
+        pago = sin_asignar_de(db, pago_id, cuenta)
+        pago.resuelto, pago.clabe_cifrada = True, None
         db.commit()
         return {"ok": True}
 

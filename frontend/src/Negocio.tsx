@@ -51,7 +51,7 @@ export default function Negocio({ config }: { config: Config }) {
       {vista === "metricas" && <Metricas token={token} />}
       {vista === "pedidos" && <Lista token={token} abrir={(id) => setVista(id)} />}
       {vista === "nuevo" && <NuevoPedido token={token} config={config} creado={(id) => setVista(id)} />}
-      {vista === "pagos" && <Pagos token={token} />}
+      {vista === "pagos" && <><SinAsignar token={token} /><Pagos token={token} /></>}
       {vista === "cuenta" && <Cuenta token={token} cuenta={cuenta} cambio={() => abrir(token, "cuenta")} />}
       {typeof vista === "number" && <Detalle token={token} id={vista} volver={() => setVista("pedidos")} />}
       </div>
@@ -577,6 +577,48 @@ function Metricas({ token }: { token: string }) {
 interface PagoAdmin {
   id: number; folio: string; etapa: string; monto: string; pagado: string; extra: boolean; motivo: string | null;
   por_devolver: string; devuelto: boolean; clabe: string | null; clabe_disponible: boolean; clave_rastreo: string | null;
+}
+
+interface PagoSinAsignar {
+  id: number; monto: string; moneda: string; concepto: string; pagado: string;
+  clabe: string | null; clabe_disponible: boolean; clave_rastreo: string | null;
+}
+
+function SinAsignar({ token }: { token: string }) {
+  const [pagos, setPagos] = useState<PagoSinAsignar[]>([]);
+  const [clabe, setClabe] = useState<Record<number, string>>({});
+  const cargar = useCallback(() => api.neg.get<PagoSinAsignar[]>("pagos-sin-asignar", token).then(setPagos), [token]);
+  useEffect(() => { cargar(); }, [cargar]);
+  if (pagos.length === 0) return null;
+  return (
+    <section className="tarjeta">
+      <h2>Pagos sin pedido</h2>
+      <p className="letra-chica">
+        Entraron a tu cuenta con tu llave de pey, pero no corresponden a ningún cobro de Trama. Pueden ser de otro
+        sistema que use la misma llave. Revísalos y márcalos cuando sepas de qué son.
+      </p>
+      <table className="tabla">
+        <thead><tr><th>Fecha</th><th>Concepto</th><th>Monto</th><th>Rastreo</th><th>CLABE</th><th /></tr></thead>
+        <tbody>
+          {pagos.map((p) => (
+            <tr key={p.id}>
+              <td>{p.pagado.replace("T", " ").slice(0, 16)}</td>
+              <td>{p.concepto || "—"}</td>
+              <td>{p.moneda === "MXN" ? pesos(p.monto) : `${p.monto} ${p.moneda}`}</td>
+              <td className="mono">{p.clave_rastreo ?? "—"}</td>
+              <td className="mono">{clabe[p.id] ?? p.clabe ?? "—"}</td>
+              <td>
+                {p.clabe_disponible && !clabe[p.id] && (
+                  <button className="enlace" onClick={async () => { const r = await api.neg.post<{ clabe: string }>(`pagos-sin-asignar/${p.id}/clabe`, token); setClabe((c) => ({ ...c, [p.id]: r.clabe })); }}>ver CLABE</button>
+                )}
+                <button className="enlace" onClick={async () => { await api.neg.post(`pagos-sin-asignar/${p.id}/resuelto`, token); cargar(); }}>marcar revisado</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
 }
 
 function Pagos({ token }: { token: string }) {

@@ -4,16 +4,23 @@ Referencia: https://docs.pey.mx (base https://api.pey.mx, auth Bearer).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import random
 import secrets
 import time
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, Protocol
 
 import httpx
 
 log = logging.getLogger("trama.pey")
+
+REINTENTOS_CONSULTA = 2
+ESPERA_REINTENTO_SEG = 0.5
+MAX_PAGINAS = 50
 
 
 class PeyError(Exception):
@@ -35,6 +42,8 @@ class ClientePey(Protocol):
 
     async def transacciones_qr(self, idc: str) -> list[dict[str, Any]]: ...
 
+    async def transacciones_desde(self, desde: datetime) -> list[dict[str, Any]]: ...
+
 
 class PeyHttp:
     def __init__(self, api_key: str, base_url: str, bank_account_id: str = ""):
@@ -51,8 +60,23 @@ class PeyHttp:
             },
         )
 
-    async def _req(self, metodo: str, ruta: str, cuerpo: dict | None = None) -> dict[str, Any]:
-        resp = await self._http.request(metodo, ruta, json=cuerpo)
+    async def _enviar(self, metodo: str, ruta: str, **kwargs) -> httpx.Response:
+        """Los errores de red salen como PeyError. Solo se reintentan las consultas: pey no tiene clave de
+        idempotencia, y repetir la creación de un cobro podría duplicarlo."""
+        for intento in range(REINTENTOS_CONSULTA + 1):
+            try:
+                return await self._http.request(metodo, ruta, **kwargs)
+            except httpx.HTTPError as exc:
+                log.warning("pey %s %s sin respuesta: %s", metodo, ruta, type(exc).__name__)
+                agotado = metodo != "GET" or intento == REINTENTOS_CONSULTA
+                if agotado or isinstance(exc, httpx.TimeoutException):
+                    raise PeyError("pey no respondió", "NETWORK") from exc
+            await asyncio.sleep(ESPERA_REINTENTO_SEG * (1 + random.random()))
+        raise AssertionError("inalcanzable")
+
+    async def _req(self, metodo: str, ruta: str, cuerpo: dict | None = None,
+                   params: dict | None = None) -> dict[str, Any]:
+        resp = await self._enviar(metodo, ruta, json=cuerpo, params=params)
         try:
             datos = resp.json()
         except ValueError:
@@ -91,15 +115,35 @@ class PeyHttp:
     async def transaccion(self, transaction_id):
         return await self._req("GET", f"/transaction/{transaction_id}")
 
+    async def _paginas(self, ruta: str):
+        token = None
+        for _ in range(MAX_PAGINAS):
+            datos = await self._req("GET", ruta, params={"nextToken": token} if token else None)
+            yield datos.get("items") or []
+            token = datos.get("nextToken")
+            if not token:
+                return
+        log.error("pey %s tiene más de %s páginas; no se leyeron todas", ruta, MAX_PAGINAS)
+
     async def transacciones_qr(self, idc):
-        datos = await self._req("GET", f"/transaction/codi/qr/{idc}")
-        if isinstance(datos, list):
-            return datos
-        # La spec pagina con nextToken; el nombre de la lista puede variar entre versiones
-        for clave in ("items", "transactions", "data", "results"):
-            if isinstance(datos.get(clave), list):
-                return datos[clave]
-        return []
+        return [t async for pagina in self._paginas(f"/transaction/codi/qr/{idc}") for t in pagina]
+
+    async def transacciones_desde(self, desde):
+        """Todas las transacciones de la llave creadas desde esa fecha. pey las manda de la más nueva a la más vieja."""
+        limite, salida = desde.timestamp(), []
+        async for pagina in self._paginas("/transaction/api-key"):
+            recientes = [t for t in pagina if not _anterior(t, limite)]
+            salida += recientes
+            if len(recientes) < len(pagina):
+                break
+        return salida
+
+
+def _anterior(tx: Any, limite: float) -> bool:
+    """Un registro sin fecha válida no cuenta como antiguo: cortaría la búsqueda y ocultaría los siguientes."""
+    fecha = tx.get("dateCreated") if isinstance(tx, dict) else None
+    # En Python True y False también son enteros
+    return isinstance(fecha, int | float) and not isinstance(fecha, bool) and fecha < limite
 
 
 class PeySimulado:
@@ -158,6 +202,9 @@ class PeySimulado:
 
     async def transacciones_qr(self, idc):
         return [t for t in self.transacciones.values() if t["payableId"] == idc]
+
+    async def transacciones_desde(self, desde):
+        return [t for t in reversed(self.transacciones.values()) if t["dateCreated"] >= int(desde.timestamp())]
 
 
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"

@@ -59,6 +59,7 @@ backend/
   app/pey.py            cliente de la API de pey + simulador local
   app/main.py           rutas de la API
   tests/                pruebas (pytest)
+  migraciones/          cambios al esquema de la base (Alembic)
 frontend/src/
   Inicio.tsx            portada y demo para el jurado
   Cliente.tsx           página del pedido que ve el cliente
@@ -101,6 +102,50 @@ archivos `.in` y ejecuta, desde `backend/`:
 uv pip compile --universal --python-version 3.12 --generate-hashes requirements.in -o requirements.txt
 uv pip compile --universal --python-version 3.12 --generate-hashes requirements-dev.in -o requirements-dev.txt
 ```
+
+## Pagos que no llegan por webhook
+
+Al arrancar y cada 5 minutos, la app pide a pey los pagos de las últimas 72 horas y registra los que falten. También se
+puede correr a mano desde `backend/`:
+
+```bash
+python -m app.conciliar
+```
+
+Los pagos que entraron con la llave del negocio y no son de ningún pedido aparecen en el panel, en Pagos.
+
+Si la app estuvo apagada más de tres días, o la llave de pey dejó de funcionar ese tiempo, busca más atrás al
+recuperarla. Se puede repetir sin duplicar pagos:
+
+```bash
+python -m app.conciliar --dias 10
+```
+
+Si el resultado trae `error`, pey no respondió o mandó datos que no se pudieron leer. Compara esos días con las
+transacciones del portal de pey antes de darlos por revisados.
+
+## Base de datos
+
+El esquema se cambia con Alembic. La app aplica las migraciones pendientes al arrancar, también sobre bases creadas
+antes de usarlas. Para agregar una, cambia los modelos de `app/db.py` y ejecuta desde `backend/`:
+
+```bash
+python -m alembic revision --autogenerate --rev-id 0002 -m "Qué cambia"
+```
+
+Revisa el archivo que aparece en `migraciones/versions/` antes de usarlo.
+
+`scripts/respaldo.sh` guarda un respaldo cifrado, lo ensaya en una base temporal y lo restaura en una base vacía.
+Usa la URL externa de la base:
+
+```bash
+export DATABASE_URL=postgresql://... RESPALDO_CLAVE=una-clave-larga
+scripts/respaldo.sh crear
+scripts/respaldo.sh probar respaldos/trama-FECHA.dump.gpg
+```
+
+Para cambiar de proveedor, crea el respaldo, apunta `DATABASE_URL` a la base nueva y usa `restaurar`. Conserva la
+misma `FERNET_KEY`: con ella están cifradas las CLABE y las llaves de pey.
 
 ## Producción (dinero real)
 

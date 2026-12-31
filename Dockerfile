@@ -17,4 +17,4 @@ COPY --from=frontend /app/frontend/dist /app/frontend/dist
 RUN useradd --create-home trama && chown -R trama /app/backend
 USER trama
 EXPOSE 8000
-CMD ["sh", "-c", "uvicorn --factory app.main:create_app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers"]
+CMD ["sh", "-c", "exec uvicorn --factory app.main:create_app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers"]

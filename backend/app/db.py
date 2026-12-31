@@ -3,9 +3,12 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from decimal import Decimal
+from pathlib import Path
 
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, create_engine, inspect, text,
+    Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, create_engine, text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 from sqlalchemy.types import TypeDecorator
@@ -127,22 +130,41 @@ class Factura(Base):
 
 
 class Cobro(Base):
+    """Estados:
+    - creando: se guardó antes de pedirlo a pey; `expira` es el plazo para que conteste.
+    - pendiente: el cliente ya lo puede pagar.
+    - pagado
+    - expirado, reemplazado, sin_respuesta: ya no se muestran, pero un pago tardío se registra igual.
+    - fallido: pey lo rechazó y no existe.
+    """
     __tablename__ = "cobros"
+    __table_args__ = (
+        Index("uq_cobro_vivo_por_etapa", "etapa_id", unique=True,
+              postgresql_where=text("estado IN ('creando', 'pendiente')"),
+              sqlite_where=text("estado IN ('creando', 'pendiente')")),
+    )
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     etapa_id: Mapped[int] = mapped_column(ForeignKey("etapas.id"), index=True)
     metodo: Mapped[str] = mapped_column(String(10))  # qr | push
-    # IDC del QR o transactionId del push
-    pey_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    # IDC del QR o transactionId del push. Vacío hasta que pey contesta
+    pey_id: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
+    # Identificador propio que viaja en metadata: permite reconocer el pago aunque la respuesta de pey se pierda
+    referencia: Mapped[str | None] = mapped_column(String(32), unique=True, index=True, nullable=True)
     monto: Mapped[Decimal] = mapped_column(Numeric(12, 2))
-    estado: Mapped[str] = mapped_column(String(20), default="pendiente")  # pendiente | pagado | expirado
+    estado: Mapped[str] = mapped_column(String(20), default="pendiente")
     creado: Mapped[datetime] = mapped_column(UTCDateTime, default=ahora)
     expira: Mapped[datetime] = mapped_column(UTCDateTime)
     pagado: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     qr_string: Mapped[str | None] = mapped_column(Text, nullable=True)
     qr_image: Mapped[str | None] = mapped_column(Text, nullable=True)
     num_ref: Mapped[str] = mapped_column(String(7))
+    telefono_ultimos4: Mapped[str | None] = mapped_column(String(4), nullable=True)
     etapa: Mapped[Etapa] = relationship(back_populates="cobros")
     pagos: Mapped[list["Pago"]] = relationship(back_populates="cobro")
+
+    @property
+    def vigente(self) -> bool:
+        return self.estado in ("creando", "pendiente") and self.expira > ahora()
 
 
 class Pago(Base):
@@ -164,6 +186,22 @@ class Pago(Base):
     cobro: Mapped[Cobro] = relationship(back_populates="pagos")
 
 
+class PagoSinAsignar(Base):
+    """Pago que entró con la llave del negocio y no corresponde a ningún cobro de Trama."""
+    __tablename__ = "pagos_sin_asignar"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    transaction_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    negocio_id: Mapped[int | None] = mapped_column(ForeignKey("negocios.id"), nullable=True, index=True)
+    monto: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    moneda: Mapped[str] = mapped_column(String(8))
+    pagado: Mapped[datetime] = mapped_column(UTCDateTime)
+    concepto: Mapped[str] = mapped_column(String(120), default="")
+    clabe_cifrada: Mapped[str | None] = mapped_column(Text, nullable=True)
+    clabe_ultimos4: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    clave_rastreo: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    resuelto: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class EventoWebhook(Base):
     __tablename__ = "eventos_webhook"
     webhook_id: Mapped[str] = mapped_column(String(128), primary_key=True)
@@ -173,7 +211,7 @@ class EventoWebhook(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
-def _conectar(url: str):
+def conectar(url: str):
     kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {"pool_pre_ping": True}
     if url.startswith("postgres://"):  # Render/Heroku usan el prefijo viejo
         url = url.replace("postgres://", "postgresql+psycopg://", 1)
@@ -183,9 +221,8 @@ def _conectar(url: str):
 
 
 def crear_motor(url: str):
-    motor = _conectar(url)
-    Base.metadata.create_all(motor)
-    _migrar(motor)
+    motor = conectar(url)
+    migrar(motor)
     return motor, sessionmaker(bind=motor, expire_on_commit=False)
 
 
@@ -195,13 +232,18 @@ def sesiones_async(url: str):
     Esas rutas piden la conexión en el bucle de eventos: si tuvieran que esperar una, el servidor se
     congelaría. No la esperan porque la sueltan antes de cada await, así que solo usan una a la vez.
     """
-    return sessionmaker(bind=_conectar(url), expire_on_commit=False)
+    return sessionmaker(bind=conectar(url), expire_on_commit=False)
 
 
-def _migrar(motor) -> None:
-    """create_all no agrega columnas a tablas que ya existen: las agrego aquí."""
-    columnas = {c["name"] for c in inspect(motor).get_columns("pedidos")}
-    if "negocio_id" not in columnas:
-        with motor.begin() as con:
-            con.execute(text("ALTER TABLE pedidos ADD COLUMN negocio_id INTEGER REFERENCES negocios(id)"))
-            con.execute(text("CREATE INDEX IF NOT EXISTS ix_pedidos_negocio_id ON pedidos (negocio_id)"))
+def migrar(motor) -> None:
+    """Aplica las migraciones pendientes en una sola transacción: si algo falla, la base queda como estaba.
+
+    Corre al arrancar porque el plan gratis de Render no tiene un paso previo al despliegue. El candado
+    evita que dos procesos migren a la vez.
+    """
+    cfg = Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
+    with motor.begin() as con:
+        if con.dialect.name == "postgresql":
+            con.execute(text("SELECT pg_advisory_xact_lock(7264001)"))
+        cfg.attributes["connection"] = con
+        command.upgrade(cfg, "head")
