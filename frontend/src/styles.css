@@ -795,7 +795,7 @@ p, li { text-wrap: pretty; }
 }
 .burbuja p { margin: 0; color: #2a211c; text-wrap: pretty; }
 .burbuja time { display: block; text-align: right; font-size: 0.7rem; color: #5f554e; margin-top: 0.15rem; font-variant-numeric: tabular-nums; }
-.burbuja .leido { color: color-mix(in oklab, var(--acento) 80%, #2b6cb0); }
+.burbuja .leido { color: color-mix(in oklab, var(--acento) 80%, #17324f); }
 .burbuja.negocio { align-self: flex-end; background: color-mix(in oklab, var(--acento) 16%, #fff); border-bottom-right-radius: 4px; transform-origin: bottom right; }
 .burbuja.cliente { align-self: flex-start; background: #fff; border-bottom-left-radius: 4px; transform-origin: bottom left; }
 .burbuja-enlace {
