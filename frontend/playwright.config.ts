@@ -17,6 +17,6 @@ export default defineConfig({
     command: `DATABASE_URL=sqlite:///$(mktemp -d)/e2e.db exec ${PYTHON} -m uvicorn --factory app.main:create_app --port ${PUERTO} --log-level warning`,
     cwd: "../backend",
     url: `http://localhost:${PUERTO}/api/salud`,
-    env: { PEY_MODE: "mock", NEGOCIO_TOKEN: "clave-de-prueba", CODIGO_JURADO: "prueba" },
+    env: { PEY_MODE: "mock", NEGOCIO_TOKEN: "clave-de-prueba" },
   },
 });

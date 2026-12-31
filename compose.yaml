@@ -8,7 +8,6 @@ services:
       PERMITIR_SIMULADOR: "true"
       DATABASE_URL: postgresql://postgres:local@db:5432/trama
       NEGOCIO_TOKEN: demo
-      CODIGO_JURADO: prueba
     depends_on:
       db: {condition: service_healthy}
     healthcheck:

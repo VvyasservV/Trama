@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Config } from "./api";
 import Cliente from "./Cliente";
+import Demostracion from "./Demostracion";
 import Inicio from "./Inicio";
 import Negocio from "./Negocio";
 import Privacidad from "./Privacidad";
@@ -58,6 +59,7 @@ export default function App() {
     ) : <p className="cargando">Cargando…</p>;
   }
   else if (ruta.startsWith("p/")) pagina = <Cliente key={ruta} token={ruta.slice(2)} config={config} />;
+  else if (ruta === "demostracion") pagina = <Demostracion config={config} />;
   else if (ruta.startsWith("negocio")) pagina = <Negocio config={config} ruta={ruta} />;
   else if (ruta === "privacidad") pagina = <Privacidad contacto={config.contacto_privacidad} />;
   else pagina = <Inicio config={config} />;

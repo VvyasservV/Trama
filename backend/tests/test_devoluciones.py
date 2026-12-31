@@ -10,7 +10,7 @@ from app.main import limpiar
 from .test_accesos import acciones, registrar
 from .test_carreras import TELEFONO, a_la_vez, pago_en_pey, pedido_de
 from .test_migraciones import ANTES, base_previa, ejecutar
-from .test_trama import NEG, cobrar, nuevo_pedido, pagar, subir_factura, webhook
+from .test_trama import NEG, cobrar, nuevo_pedido, pagar, pedido_demo, subir_factura, webhook
 
 
 def pagado(client, app, total="1000", monto=None):
@@ -124,7 +124,7 @@ def test_devolucion_de_otro_negocio(client, app):
 
 
 def test_devolucion_en_la_demo_regresa_la_etapa_completa(client, app):
-    token = client.post("/api/demo", json={"codigo": "JURADO2026"}).json()["token"]
+    token = pedido_demo(client, app)["token"]
     pagar(client, app, cobrar(client, token, 1)["id"])
     devolver(client, pagos(client)[0], "1")
     assert client.get(f"/api/p/{token}").json()["cobrado"] == "0.00"

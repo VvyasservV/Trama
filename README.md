@@ -24,9 +24,10 @@ Con Docker, desde la carpeta del repo:
 docker compose up --build --wait
 ```
 
-1. Abre http://localhost:8000 y escribe el código `prueba` en «Pruébalo como cliente».
-2. Genera el cobro del anticipo y pulsa «Simular pago». La etapa queda pagada sola.
-3. Entra al panel en http://localhost:8000/#/negocio, sin correo y con la contraseña `demo`, para verlo como negocio.
+1. Entra al panel en http://localhost:8000/#/negocio, sin correo y con la contraseña `demo`, y crea un pedido.
+2. Abre su enlace, genera el cobro y pulsa «Simular pago». La etapa queda pagada sola.
+
+Para ver solo la página de pago, «Ver demostración» en la portada la recorre completa sin tocar la base.
 
 No se mueve dinero: pey está simulado. `docker compose down` la apaga y borra sus datos. Con `make` instalado, los
 mismos pasos son `make dev` y `make parar`.
@@ -121,7 +122,8 @@ backend/
   tests/                pruebas (pytest)
   migraciones/          cambios al esquema de la base (Alembic)
 frontend/src/
-  Inicio.tsx            portada y demo para el jurado
+  Inicio.tsx            portada
+  Demostracion.tsx      la página de pago con un servidor de mentira en el navegador (servidorDemo.ts)
   Cliente.tsx           página del pedido que ve el cliente
   Negocio.tsx           panel del negocio
 ENTREGA.md              textos listos para el Portal del hackatón
@@ -133,7 +135,7 @@ ENTREGA.md              textos listos para el Portal del hackatón
 # backend
 cd backend
 pip install -r requirements-dev.txt
-PEY_MODE=mock NEGOCIO_TOKEN=demo CODIGO_JURADO=prueba uvicorn --factory app.main:create_app --reload
+PEY_MODE=mock NEGOCIO_TOKEN=demo uvicorn --factory app.main:create_app --reload
 
 # frontend (otra terminal)
 cd frontend
@@ -240,7 +242,7 @@ Consultas a la base por vista, con 50 pedidos pagados en parte. `tests/test_cons
   `NEGOCIO_TOKEN` cierra todas.
 - **Llave de pey y contraseña:** cada negocio las cambia en la pestaña Cuenta.
 - **Límites:** 10 intentos de contraseña cada 15 minutos por correo, 10 cobros sin pagar por hora en cada etapa y
-  10 solicitudes por día a un mismo celular. También hay límites por IP para entrar, registrarse y usar la demo.
+  10 solicitudes por día a un mismo celular. También hay límites por IP para entrar y registrarse.
 - **Bitácora:** la pestaña Cuenta muestra cuándo se consultó una CLABE, se devolvió un pago, se
   canceló un pedido o se cambió una llave.
 
@@ -260,7 +262,7 @@ Para cambiar `FERNET_KEY` sin perder lo cifrado:
    `https://TU-DOMINIO/api/webhooks/pey`. Copia el secreto que aparece.
 4. Variables: ver `.env.example`. En modo `live` son obligatorias `PEY_API_KEY`,
    `PEY_WEBHOOK_SECRET`, `FERNET_KEY` y `NEGOCIO_TOKEN`.
-5. Haz un pago real de $1 con la demo y revisa que el webhook llegue.
+5. Crea un pedido de $1 en tu panel, págalo desde su enlace y revisa que el webhook llegue.
 
 ## Lo que no hace (todavía)
 

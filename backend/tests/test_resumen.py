@@ -4,7 +4,7 @@ from datetime import timedelta
 from app.db import Cobro, Etapa, ahora
 
 from .test_negocios import registrar
-from .test_trama import MESA, NEG, cobrar, nuevo_pedido, pagar
+from .test_trama import MESA, NEG, cobrar, nuevo_pedido, pagar, pedido_demo
 
 
 def resumen(client, auth=NEG):
@@ -44,7 +44,7 @@ def test_pendientes_sin_cancelados_liquidados_demos_ni_otros_negocios(client, ap
     client.post(f"/api/negocio/pedidos/{cancelado['id']}/cancelar", headers=NEG)
     unico = nuevo_pedido(client, {**MESA, "total": "100", "etapas": [{"nombre": "Pago", "monto": "100", "al_pagar": ""}]})
     pagar(client, app, cobrar(client, unico["token"], 1)["id"])
-    client.post("/api/demo", json={"codigo": "JURADO2026"})
+    pedido_demo(client, app)
     client.post("/api/negocio/pedidos", json=MESA, headers=registrar(client))
     m = resumen(client)
     assert (m["pendientes"], m["pendientes_total"], m["toca_pagar_mxn"]) == ([], 0, "0.00")

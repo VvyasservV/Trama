@@ -409,6 +409,7 @@ p, li { text-wrap: pretty; }
 
 /* Momento del cobro */
 .cobro { margin-top: 1rem; padding-top: 1.1rem; border-top: 1px solid var(--borde); text-align: center; }
+.cobro .boton-principal { margin-top: 1.1rem; }
 .ayuda { margin-top: 0.9rem; font-size: 0.92rem; }
 .ayuda summary, .estadisticas summary { cursor: pointer; font-weight: 600; color: var(--verde); padding: 0.6rem 0; }
 .ayuda ol { margin: 0 0 0.6rem; padding-left: 1.2rem; display: grid; gap: 0.4rem; color: var(--gris); }
@@ -793,8 +794,8 @@ p, li { text-wrap: pretty; }
   box-shadow: 0 1px 1px rgb(0 0 0 / 0.08); animation: burbuja 260ms var(--ease-out) both;
 }
 .burbuja p { margin: 0; color: #2a211c; text-wrap: pretty; }
-.burbuja time { display: block; text-align: right; font-size: 0.7rem; color: #8a7f77; margin-top: 0.15rem; font-variant-numeric: tabular-nums; }
-.burbuja .leido { color: color-mix(in oklab, var(--acento) 80%, #2b6cb0); }
+.burbuja time { display: block; text-align: right; font-size: 0.7rem; color: #5f554e; margin-top: 0.15rem; font-variant-numeric: tabular-nums; }
+.burbuja .leido { color: color-mix(in oklab, var(--acento) 80%, #17324f); }
 .burbuja.negocio { align-self: flex-end; background: color-mix(in oklab, var(--acento) 16%, #fff); border-bottom-right-radius: 4px; transform-origin: bottom right; }
 .burbuja.cliente { align-self: flex-start; background: #fff; border-bottom-left-radius: 4px; transform-origin: bottom left; }
 .burbuja-enlace {

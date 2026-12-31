@@ -26,7 +26,6 @@ from sqlalchemy.orm import contains_eager, defer, selectinload
 from standardwebhooks.webhooks import Webhook, WebhookVerificationError
 
 from . import avisos
-from .cfdi.muestras import cfdi_xml
 from .cfdi.parser import CfdiError, parse_cfdi
 from .conciliar import conciliar, conciliar_negocio
 from .config import Settings, get_settings
@@ -44,7 +43,7 @@ from .limites import HORA, MINUTO, clave_limite, contar
 from .metricas import calcular as calcular_metricas
 from .pagos import (
     MAX_COMPROBAR, EtapaIn, agregar_nota, bloquear_pedido, crear_cobro, crear_pedido,
-    crear_pedido_demo, estado_pedido, habilitar_etapa, procesar_evento, revisar_cobro,
+    estado_pedido, habilitar_etapa, procesar_evento, revisar_cobro,
 )
 from .pey import ClientePey, PeyError, PeyHttp, PeySimulado
 from .registro import Peticion, contexto
@@ -127,10 +126,6 @@ class CobroEntrada(BaseModel):
 
 class TextoEntrada(BaseModel):
     texto: Texto = Field("", max_length=500)
-
-
-class CodigoEntrada(BaseModel):
-    codigo: str = Field(max_length=100)
 
 
 class RegistroEntrada(BaseModel):
@@ -413,8 +408,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     # ----- público
     @app.get("/api/config")
     def config_publica():
-        return {"negocio": cfg.negocio_nombre, "simulado": cfg.es_mock, "demo": cfg.demo_activa,
-                "precio_demo": str(cfg.precio_demo_mxn) if cfg.demo_activa else None,
+        return {"negocio": cfg.negocio_nombre, "simulado": cfg.es_mock,
                 "limite_cobro": str(cfg.limite_cobro_mxn), "contacto_privacidad": cfg.contacto_privacidad,
                 "expiracion_seg": max(cfg.cobro_expiracion_seg, 360)}
 
@@ -458,20 +452,9 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             db.refresh(p)
             return _pedido_json(p, cfg, publico=True)
 
-    @app.post("/api/demo")
-    def demo(datos: CodigoEntrada, request: Request, db=Depends(db_dep)):
-        limitar_ip(db, request, "demo", 20, HORA)
-        p = crear_pedido_demo(db, cfg, datos.codigo)
-        # Factura PPD sintética para mostrar los datos de los complementos de pago
-        xml = cfdi_xml(f"demo-{p.token}", p.creado.astimezone(CDMX).strftime("%Y-%m-%dT%H:%M:%S"),
-                       "10344.83", metodo="PPD", receptor=("XAXX010101000", "PUBLICO EN GENERAL"),
-                       total="12000.00", iva="1655.17")
-        guardar_factura(db, p, parse_cfdi(xml, "demo.xml"))
-        return {"token": p.token, "folio": p.folio}
-
     @app.post("/api/p/{token}/demo/avanzar")
     def demo_avanzar(token: str, db=Depends(db_dep)):
-        """Solo pedidos demo: el jurado hace de taller y habilita la siguiente etapa."""
+        """Solo pedidos demo: quien los abre hace de taller y habilita la siguiente etapa."""
         p = por_token(db, token)
         if not p.demo:
             raise HTTPException(403, "Solo disponible en pedidos de demostración")
