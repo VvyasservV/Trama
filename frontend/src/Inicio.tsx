@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, pesos, type Config } from "./api";
+import { pesos, type Config } from "./api";
 import { Check } from "./Cliente";
 
 type EtapaEjemplo = { nombre: string; monto: number; al_pagar: string; nota: string; estado: "hecho" | "toca" | "pendiente" };
@@ -63,7 +63,6 @@ export default function Inicio({ config }: { config: Config }) {
   const limite = Number(config.limite_cobro) || 8000;
   const total = ej.etapas.reduce((a, e) => a + e.monto, 0);
   const pagado = ej.etapas.filter((e) => e.estado === "hecho").reduce((a, e) => a + e.monto, 0);
-  const [codigo, setCodigo] = useState("");
   const carril = useRef<HTMLDivElement>(null);
   const suave = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const mover = (dir: number) => {
@@ -76,29 +75,6 @@ export default function Inicio({ config }: { config: Config }) {
     document.documentElement.style.setProperty("--acento", ej.color);
   }, [ej.color]);
   useEffect(() => () => { document.documentElement.style.removeProperty("--acento"); }, []);
-  const [cargando, setCargando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const probar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setCargando(true);
-    try {
-      const d = await api.demo(codigo);
-      window.location.hash = `#/p/${d.token}`;
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setCargando(false);
-    }
-  };
-
-  // El sitio usa rutas con #, así que en vez de un ancla bajamos al formulario a mano
-  const irADemo = () => {
-    const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById("probar")?.scrollIntoView({ behavior: suave ? "smooth" : "auto", block: "center" });
-    document.getElementById("codigo-prueba")?.focus({ preventScroll: true });
-  };
 
   return (
     <>
@@ -112,9 +88,7 @@ export default function Inicio({ config }: { config: Config }) {
           </p>
           <div className="hero-acciones">
             <a className="boton-principal" href="#/negocio/registro">Registrar mi negocio</a>
-            {config.demo && (
-              <button className="boton-secundario" type="button" onClick={irADemo}>Ver demostración</button>
-            )}
+            <a className="boton-secundario" href="#/demostracion">Ver demostración</a>
           </div>
           <p className="letra-chica">¿Vienes a pagar? Abre el enlace que te mandó el negocio.</p>
         </div>
@@ -181,23 +155,14 @@ export default function Inicio({ config }: { config: Config }) {
       </section>
 
       <div className="rejilla-2">
-        {config.demo && (
-          <form className="tarjeta demo" id="probar" onSubmit={probar}>
-            <h2>Demostración</h2>
-            <p>
-              Mira lo que ve tu cliente al abrir su enlace. Es un pedido de muestra: una mesa de nogal de $12,000 en tres etapas. Para que la prueba no cueste, cada
-              etapa se cobra en {pesos(config.precio_demo ?? "1")} con CoDi real y se avisa en pantalla.
-            </p>
-            <label className="campo">
-              Código de prueba
-              <input id="codigo-prueba" value={codigo} onChange={(e) => setCodigo(e.target.value)} autoComplete="off" required />
-            </label>
-            <button className="boton-secundario" disabled={cargando || !codigo.trim()}>
-              {cargando ? "Abriendo…" : "Abrir pedido de muestra"}
-            </button>
-            {error && <p className="texto-error" role="alert">{error}</p>}
-          </form>
-        )}
+        <section className="tarjeta demo">
+          <h2>Demostración</h2>
+          <p>
+            Mira lo que ve tu cliente al abrir su enlace: una mesa de nogal de $12,000 que se paga en tres etapas. Los pagos
+            son simulados, así que puedes recorrerla completa sin gastar nada.
+          </p>
+          <a className="boton-secundario" href="#/demostracion">Ver demostración</a>
+        </section>
         <section className="tarjeta">
           <h2>¿Tienes un negocio?</h2>
           <ul className="incluye">
@@ -281,7 +246,7 @@ function ChatEjemplo({ ej }: { ej: Ejemplo }) {
           <span className="telefono-avatar" aria-hidden="true">A</span>
           <span><strong>Andrea</strong><small>{escribiendo && quien === "cliente" ? "escribiendo…" : "en línea"}</small></span>
         </div>
-        <div className="telefono-chat" ref={lista} aria-live="polite">
+        <div className="telefono-chat" ref={lista} role="log" aria-label="Conversación de ejemplo" tabIndex={0}>
           {mensajes.slice(0, visibles).map((m, i) => m.de === "nota" ? (
             <p key={i} className="burbuja-nota">{m.texto}</p>
           ) : (

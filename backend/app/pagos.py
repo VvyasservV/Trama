@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -58,7 +58,7 @@ class EtapaIn:
 
 
 def crear_pedido(db: Session, cliente: str, descripcion: str, total: Decimal,
-                 etapas: list[EtapaIn], demo: bool = False, negocio_id: int | None = None) -> Pedido:
+                 etapas: list[EtapaIn], negocio_id: int | None = None) -> Pedido:
     cliente, descripcion = cliente.strip(), descripcion.strip()
     if not cliente or not descripcion:
         raise TramaError("Falta el cliente o la descripción")
@@ -73,7 +73,7 @@ def crear_pedido(db: Session, cliente: str, descripcion: str, total: Decimal,
         raise TramaError(f"Las etapas suman {pesos(suma)} y el total es {pesos(total)}")
 
     pedido = Pedido(token=secrets.token_urlsafe(18), cliente=cliente[:120], descripcion=descripcion,
-                    total=total, demo=demo, negocio_id=negocio_id)
+                    total=total, negocio_id=negocio_id)
     db.add(pedido)
     for i, e in enumerate(etapas, start=1):
         db.add(Etapa(pedido=pedido, orden=i, nombre=e.nombre.strip()[:80],
@@ -127,30 +127,6 @@ def estado_pedido(pedido: Pedido) -> str:
     if por_cobrar:
         return f"{actual} · por cobrar {por_cobrar.nombre.lower()}"
     return actual
-
-
-# ---------------------------------------------------------------- jurado
-
-def codigo_jurado_valido(cfg: Settings, codigo: str | None) -> bool:
-    if not cfg.demo_activa or not codigo:
-        return False
-    return secrets.compare_digest(codigo.strip().encode(), cfg.codigo_jurado.encode())
-
-
-def crear_pedido_demo(db: Session, cfg: Settings, codigo: str | None) -> Pedido:
-    if not codigo_jurado_valido(cfg, codigo):
-        raise TramaError("El código de prueba no es válido")
-    usados = db.scalar(select(func.count()).select_from(Pedido).where(Pedido.demo.is_(True))) or 0
-    if usados >= cfg.codigo_jurado_max_usos:
-        raise TramaError("El código de prueba ya se usó el máximo de veces")
-    return crear_pedido(
-        db, "Andrea (demo)", "Mesa de comedor de nogal a la medida, 1.80 × 0.90 m, acabado natural",
-        Decimal("12000.00"),
-        [EtapaIn("Anticipo", Decimal("3600.00"), "En producción"),
-         EtapaIn("Avance de producción", Decimal("4800.00"), "Lista para entregar"),
-         EtapaIn("Liquidación", Decimal("3600.00"), "Entregado")],
-        demo=True,
-    )
 
 
 # ---------------------------------------------------------------- cobros

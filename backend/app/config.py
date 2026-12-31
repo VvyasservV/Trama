@@ -30,10 +30,8 @@ class Settings(BaseSettings):
     limite_cobro_mxn: Decimal = Decimal("8000.00")
     cobro_expiracion_seg: int = 600  # pey pide mínimo 360
 
-    # Demo para el jurado: crea pedidos de muestra donde cada cobro es de precio_demo_mxn.
-    # Solo con el código correcto; vacío = desactivado.
-    codigo_jurado: str = ""
-    codigo_jurado_max_usos: int = 30
+    # Lo que cuesta cada cobro de los pedidos de demostración que ya existen. Ya no se crean nuevos: la
+    # demostración de la portada corre en el navegador.
     precio_demo_mxn: Decimal = Decimal("1.00")
 
     database_url: str = "sqlite:///./trama.db"
@@ -70,10 +68,6 @@ class Settings(BaseSettings):
     @property
     def es_mock(self) -> bool:
         return self.pey_mode != "live"
-
-    @property
-    def demo_activa(self) -> bool:
-        return bool(self.codigo_jurado) and self.precio_demo_mxn > 0
 
 
 @lru_cache

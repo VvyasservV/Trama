@@ -9,7 +9,7 @@ from app.cfdi.muestras import cfdi_xml
 
 from .test_accesos import registrar
 from .test_carreras import pedido_de
-from .test_trama import NEG, cobrar, nuevo_pedido, pagar, subir_factura
+from .test_trama import NEG, cobrar, nuevo_pedido, pagar, pedido_demo, subir_factura
 
 MAXIMO = "9999999999.99"
 
@@ -75,7 +75,7 @@ def test_factura_rfc_del_negocio_principal_va_en_la_configuracion(client):
 
 def test_factura_de_la_demo_no_depende_del_rfc_del_negocio(client, app):
     app.state.estado.cfg.negocio_rfc = "XIA190128J61"
-    assert client.post("/api/demo", json={"codigo": "JURADO2026"}).status_code == 200
+    assert subir_factura(client, pedido_demo(client, app)["id"], factura()).status_code == 200
 
 
 def test_factura_posterior_a_un_pago_avisa(client, app):

@@ -43,7 +43,7 @@ export function servidor(rutas: Record<string, Respuesta | ((opciones: RequestIn
 }
 
 export const CONFIG: Config = {
-  negocio: "Taller", simulado: false, demo: false, precio_demo: null, limite_cobro: "8000", expiracion_seg: 600,
+  negocio: "Taller", simulado: false, limite_cobro: "8000", expiracion_seg: 600,
   contacto_privacidad: "",
 };
 

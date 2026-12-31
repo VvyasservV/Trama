@@ -57,6 +57,29 @@ test("la portada es clara, se lee bien y el botón principal destaca", async ({ 
   await sinErroresDeAccesibilidad(page);
 });
 
+test("la portada se lee bien con el chat de ejemplo completo", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" }); // muestra todos los mensajes de una vez
+  await page.goto("/");
+  await expect(page.getByText("Listo, pagado. ¡Gracias!")).toBeAttached();
+  await sinErroresDeAccesibilidad(page);
+});
+
+test("la demostración se recorre sin código y sin llamar al servidor", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Ver demostración" }).first().click();
+  const llamadas: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/api/")) llamadas.push(r.url()); });
+  for (const sigue of [/Avance de producción.* ya se puede pagar/, /Liquidación.* ya se puede pagar/, null]) {
+    await page.getByRole("button", { name: /^Pagar/ }).click();
+    await page.getByRole("button", { name: "Simular mi pago" }).click();
+    if (sigue) await page.getByRole("button", { name: sigue }).click();
+  }
+  await expect(page.getByRole("heading", { name: "Pedido liquidado" })).toBeVisible();
+  await cabe(page);
+  await sinErroresDeAccesibilidad(page);
+  expect(llamadas).toEqual([]);
+});
+
 test("el verde es solo para el dinero confirmado", async ({ page, isMobile }) => {
   await entrar(page);
   await page.goto(await crearPedido(page, "Iris Sol"));
@@ -136,6 +159,7 @@ test("se puede crear y pagar solo con el teclado", async ({ page, isMobile }) =>
     throw new Error(`No se llega con el teclado a ${nombre}`);
   };
   await page.goto("/#/negocio/pedidos");
+  await expect(page.getByRole("link", { name: /^TR-/ }).first()).toBeVisible();
   await llegarA(/^TR-/);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: /Mesa de nogal/ })).toBeVisible();
@@ -171,8 +195,7 @@ test("en un celular chico el botón de pagar se ve sin bajar", async ({ page, is
   await page.setViewportSize({ width: 375, height: 667 });
   await entrar(page);
   const real = await crearPedido(page, "Ana Ruiz");
-  const demo = await (await page.request.post("/api/demo", { data: { codigo: "prueba" } })).json();
-  for (const enlace of [real, `/#/p/${demo.token}`]) {
+  for (const enlace of [real, "/#/demostracion"]) {
     await page.goto(enlace);
     // El aviso de modo simulado no sale en producción
     await page.addStyleTag({ content: ".aviso-simulado { display: none !important }" });

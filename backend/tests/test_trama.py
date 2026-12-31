@@ -8,7 +8,7 @@ from standardwebhooks.webhooks import Webhook
 
 from app.cfdi.muestras import cfdi_xml
 from app.cfdi.parser import parse_cfdi
-from app.db import Cobro
+from app.db import Cobro, Pedido
 
 from .conftest import SECRETO, SESION
 
@@ -242,30 +242,34 @@ def test_no_se_cancela_con_pagos(client, app):
     assert client.post(f"/api/negocio/pedidos/{p['id']}/cancelar", headers=NEG).status_code == 400
 
 
-# ---------------------------------------------------------------- demo del jurado
+# ---------------------------------------------------------------- pedidos de demostración
 
-def test_demo_requiere_codigo_y_cobra_un_peso(client, app):
-    assert client.post("/api/demo", json={"codigo": "adivinado"}).status_code == 400
-    d = client.post("/api/demo", json={"codigo": "JURADO2026"}).json()
-    pub = client.get(f"/api/p/{d['token']}").json()
-    assert pub["demo"] and pub["total"] == "12000.00" and pub["precio_demo"] == "1.00"
-    c = cobrar(client, d["token"], 1)
+def pedido_demo(client, app):
+    """Como los que se creaban con código: cada etapa se cobra en $1. Ya no se crean, pero los que hay siguen vivos."""
+    p = nuevo_pedido(client)
+    with app.state.estado.Sesion() as db:
+        db.get(Pedido, p["id"]).demo = True
+        db.commit()
+    return p
+
+
+def test_el_servidor_ya_no_crea_demostraciones(client):
+    """La demostración corre en el navegador: nadie sin cuenta puede generar cobros reales desde la portada."""
+    assert client.post("/api/demo", json={"codigo": "prueba"}).status_code in (404, 405)
+    assert not {"demo", "precio_demo"} & client.get("/api/config").json().keys()
+
+
+def test_las_demostraciones_anteriores_siguen_cobrando_un_peso(client, app):
+    token = pedido_demo(client, app)["token"]
+    c = cobrar(client, token, 1)
     assert c["monto"] == "1.00"
     pagar(client, app, c["id"])
-    assert client.get(f"/api/p/{d['token']}").json()["estado"] == "En producción"
-    # El jurado hace de taller
-    r = client.post(f"/api/p/{d['token']}/demo/avanzar")
+    pub = client.get(f"/api/p/{token}").json()
+    assert pub["demo"] and pub["cobrado"] == "3600.00"
+    r = client.post(f"/api/p/{token}/demo/avanzar")
     assert r.json()["etapas"][1]["estado"] == "por_cobrar"
     # No funciona en pedidos reales
-    real = nuevo_pedido(client)
-    assert client.post(f"/api/p/{real['token']}/demo/avanzar").status_code == 403
-    assert "JURADO2026" not in client.get("/api/config").text
-
-
-def test_demo_tiene_limite_de_usos(client, app):
-    app.state.estado.cfg.codigo_jurado_max_usos = 1
-    assert client.post("/api/demo", json={"codigo": "JURADO2026"}).status_code == 200
-    assert client.post("/api/demo", json={"codigo": "JURADO2026"}).status_code == 400
+    assert client.post(f"/api/p/{nuevo_pedido(client)['token']}/demo/avanzar").status_code == 403
 
 
 # ---------------------------------------------------------------- CFDI y complementos

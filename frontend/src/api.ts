@@ -83,8 +83,6 @@ export interface ResumenPedido {
 export interface Config {
   negocio: string;
   simulado: boolean;
-  demo: boolean;
-  precio_demo: string | null;
   limite_cobro: string;
   expiracion_seg: number;
   contacto_privacidad: string;
@@ -174,7 +172,6 @@ export const api = {
   comprobar: (token: string, orden: number) => pedir<Pedido>(`/api/p/${token}/etapas/${orden}/comprobar`, { method: "POST" }),
   cobrar: (token: string, orden: number, metodo: "qr" | "push", telefono: string | null, reemplazar = false) =>
     pedir<Pedido>(`/api/p/${token}/etapas/${orden}/cobro`, json("POST", { metodo, telefono, reemplazar })),
-  demo: (codigo: string) => pedir<{ token: string; folio: string }>("/api/demo", json("POST", { codigo })),
   demoAvanzar: (token: string) => pedir<Pedido>(`/api/p/${token}/demo/avanzar`, { method: "POST" }),
   simularPago: (cobroId: number) => pedir<{ ok: boolean }>(`/api/simulador/pagar/${cobroId}`, { method: "POST" }),
   // Cuentas de negocio
@@ -240,3 +237,6 @@ export async function copiar(texto: string): Promise<boolean> {
     return false; // sin permiso, o la página no va por HTTPS
   }
 }
+
+/** Lo que usa la página de pago. La demostración trae su propia versión, que no sale del navegador. */
+export type ApiCliente = Pick<typeof api, "pedido" | "estado" | "comprobar" | "cobrar" | "demoAvanzar" | "simularPago">;

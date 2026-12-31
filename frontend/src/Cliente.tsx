@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
-import { api, ApiError, fechaCorta, pesos, type Cobro, type Config, type Etapa, type Pedido } from "./api";
+import { api, ApiError, fechaCorta, pesos, type ApiCliente, type Cobro, type Config, type Etapa, type Pedido } from "./api";
 import { EstadoCarga, useCarga, useSondeo } from "./carga";
 import Opciones from "./Opciones";
 
@@ -24,8 +24,9 @@ export function Check({ dibujar = false }: { dibujar?: boolean }) {
 
 type Recien = { orden: number; monto: string | null; estado: string; completa: boolean };
 
-export default function Cliente({ token, config }: { token: string; config: Config }) {
-  const carga = useCarga(useCallback(() => api.pedido(token), [token]));
+export default function Cliente({ token, config, demostracion }: { token: string; config: Config; demostracion?: ApiCliente }) {
+  const servidor = demostracion ?? api;
+  const carga = useCarga(useCallback(() => servidor.pedido(token), [servidor, token]));
   const { datos: pedido, recargar, poner } = carga;
   const [fallo, setFallo] = useState<ApiError | null>(null); // de la última consulta mientras espera el pago
   const [errorDemo, setErrorDemo] = useState<string | null>(null);
@@ -34,7 +35,7 @@ export default function Cliente({ token, config }: { token: string; config: Conf
   const vivo = pedido?.etapas.find((e) => e.cobro?.estado === "pendiente" || e.cobro?.estado === "creando")?.cobro;
   useSondeo(async () => {
     try {
-      const { version } = await api.estado(token);
+      const { version } = await servidor.estado(token);
       setFallo(null);
       if (version !== pedido?.version || carga.error) await recargar();
     } catch (e) {
@@ -103,11 +104,11 @@ export default function Cliente({ token, config }: { token: string; config: Conf
             <h2 id="toca-pagar">Te toca pagar: {porCobrar.nombre}</h2>
             <span>{pesos(porCobrar.restante)}</span>
           </div>
-          {pedido.demo && (
+          {demostracion ? <p className="letra-chica">Es una demostración: aquí no se cobra dinero.</p> : pedido.demo && (
             <p className="letra-chica">Es una demostración: esta etapa vale {pesos(porCobrar.monto)}, pero solo se cobra {pesos(porCobrar.a_cobrar)} real.</p>
           )}
           {pedido.puede_cobrar
-            ? <Pago key={porCobrar.orden} pedido={pedido} etapa={porCobrar} config={config} onCambio={poner} recargar={recargar} />
+            ? <Pago key={porCobrar.orden} pedido={pedido} etapa={porCobrar} config={config} servidor={servidor} demostracion={!!demostracion} onCambio={poner} recargar={recargar} />
             : <p className="nota">{pedido.negocio} todavía no activa sus cobros con CoDi. Avísale y vuelve a abrir este enlace para pagar.</p>}
         </section>
       )}
@@ -118,7 +119,7 @@ export default function Cliente({ token, config }: { token: string; config: Conf
           <button className="boton-principal" onClick={async () => {
             setErrorDemo(null);
             try {
-              poner(await api.demoAvanzar(token));
+              poner(await servidor.demoAvanzar(token));
             } catch (e) {
               setErrorDemo((e as Error).message);
             }
@@ -219,16 +220,18 @@ function GuardarQR({ cobro, nombre }: { cobro: Cobro; nombre: string }) {
   );
 }
 
-function Pago({ pedido, etapa, config, onCambio, recargar }: {
+function Pago({ pedido, etapa, config, servidor, demostracion, onCambio, recargar }: {
   pedido: Pedido;
   etapa: Etapa;
   config: Config;
+  servidor: ApiCliente;
+  demostracion: boolean;
   onCambio: (p: Pedido) => void;
   recargar: () => Promise<void>;
 }) {
   const [celular] = useState(enCelular);
   const [metodo, setMetodo] = useState<"qr" | "push">(celular ? "push" : "qr");
-  const [telefono, setTelefono] = useState("");
+  const [telefono, setTelefono] = useState(demostracion ? "5500000000" : ""); // nadie debe dar su número en la demostración
   const [cargando, setCargando] = useState(false);
   const [generando, setGenerando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -281,7 +284,7 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
   const crear = () => intentar(async () => {
     setGenerando(true);
     try {
-      onCambio(await api.cobrar(pedido.token, etapa.orden, metodo, metodo === "push" ? telefono : null, cambiando));
+      onCambio(await servidor.cobrar(pedido.token, etapa.orden, metodo, metodo === "push" ? telefono : null, cambiando));
     } catch (e) {
       await recargar(); // el cobro anterior pudo cambiar aunque el nuevo no se haya creado
       throw e;
@@ -290,7 +293,7 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
     }
   });
   const comprobar = () => intentar(async () => {
-    const p = await api.comprobar(pedido.token, etapa.orden);
+    const p = await servidor.comprobar(pedido.token, etapa.orden);
     onCambio(p);
     if (p.etapas.find((e) => e.orden === etapa.orden)?.cobro?.id === cobro?.id) {
       setAviso("Todavía no vemos tu pago. Suele tardar unos segundos y esta página se actualiza sola.");
@@ -352,9 +355,10 @@ function Pago({ pedido, etapa, config, onCambio, recargar }: {
           </div>
           <div className={`vence${fraccion < 0.2 ? " urgente" : ""}`} aria-hidden="true"><div style={{ "--resta": fraccion } as React.CSSProperties} /></div>
         </div>
-        {config.simulado && (
-          <button className="boton-simular" disabled={cargando} onClick={() => intentar(async () => { await api.simularPago(cobro.id); await recargar(); })}>
-            Simular pago (solo modo simulado)
+        {(demostracion || config.simulado) && (
+          <button className={demostracion ? "boton-principal" : "boton-simular"} disabled={cargando}
+            onClick={() => intentar(async () => { await servidor.simularPago(cobro.id); await recargar(); })}>
+            {demostracion ? "Simular mi pago" : "Simular pago (solo modo simulado)"}
           </button>
         )}
         <div className="acciones-cobro">
