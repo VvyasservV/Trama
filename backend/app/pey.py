@@ -119,17 +119,24 @@ class PeyHttp:
         return await self._req("GET", f"/transaction/{transaction_id}")
 
     async def _paginas(self, ruta: str):
+        """Lo que no se entiende sale como [None]: quien lee sabe que falta algo y no pierde las demás páginas."""
         token = None
         for _ in range(MAX_PAGINAS):
             datos = await self._req("GET", ruta, params={"nextToken": token} if token else None)
-            items = datos.get("items") or []
-            if not isinstance(items, list):
-                raise PeyError("pey mandó una lista que no se entiende", "NETWORK")
-            yield items
-            token = datos.get("nextToken")
+            items, token = datos.get("items"), datos.get("nextToken")
+            if isinstance(items, list):
+                yield items
+            else:  # no es lo mismo que una lista vacía: pey no dijo que no hubiera pagos
+                log.warning("pey %s respondió sin la lista de transacciones", ruta)
+                yield [None]
+            if token is not None and not isinstance(token, str):
+                log.warning("pey %s no dijo bien si hay más páginas", ruta)
+                yield [None]
+                return
             if not token:
                 return
         log.error("pey %s tiene más de %s páginas; no se leyeron todas", ruta, MAX_PAGINAS)
+        yield [None]
 
     async def transacciones_qr(self, idc):
         return [t async for pagina in self._paginas(f"/transaction/codi/qr/{idc}") for t in pagina]

@@ -1,4 +1,5 @@
 """Consulta corta que hace la página del cliente mientras espera el pago, y el botón «Ya pagué»."""
+import httpx
 import pytest
 
 from app import pagos
@@ -6,6 +7,7 @@ from app.db import Cobro
 from app.pey import PeyError
 
 from .test_carreras import vencer
+from .test_pey_http import SIN_LISTA, cliente_con
 from .test_trama import NEG, nuevo_pedido
 
 
@@ -154,3 +156,28 @@ def test_un_pago_que_no_se_pudo_registrar_no_da_el_cobro_por_vencido(client, app
     assert client.post(f"/api/p/{p['token']}/etapas/1/comprobar").status_code == 503
     with app.state.estado.Sesion() as db:
         assert db.get(Cobro, cobro["id"]).estado == "pendiente"
+
+
+@pytest.mark.parametrize("cuerpo", SIN_LISTA)
+def test_sin_la_lista_de_pagos_el_cobro_no_se_da_por_vencido(client, app, cuerpo):
+    p = nuevo_pedido(client)
+    cobro = cobrar(client, p)
+    vencer(app, cobro["id"])
+
+    def estado_tras_visitar(respuesta):
+        pey = cliente_con(lambda r: httpx.Response(200, json=respuesta), [])
+        app.state.estado.pey.transacciones_qr = pey.transacciones_qr
+        assert client.get(f"/api/p/{p['token']}").status_code == 200
+        with app.state.estado.Sesion() as db:
+            return db.get(Cobro, cobro["id"]).estado
+    assert estado_tras_visitar(cuerpo) == "pendiente"
+    assert client.post(f"/api/p/{p['token']}/etapas/1/comprobar").status_code == 503
+    assert estado_tras_visitar({"items": [], "nextToken": None}) == "expirado"
+
+
+def test_con_un_cobro_sin_confirmar_el_cliente_puede_generar_otro(client, app):
+    p = nuevo_pedido(client)
+    cobro = cobrar(client, p)
+    vencer(app, cobro["id"])
+    contestar(app, None)
+    assert cobrar(client, p)["id"] != cobro["id"]
