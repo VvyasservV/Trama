@@ -80,7 +80,7 @@ class PeyHttp:
         try:
             datos = resp.json()
         except ValueError:
-            datos = {}
+            datos = None
         if resp.status_code >= 400:
             err = datos.get("error", {}) if isinstance(datos, dict) else {}
             # Nunca se registra la API key; requestId es lo que pide soporte de pey
@@ -88,6 +88,9 @@ class PeyHttp:
                         err.get("type"), err.get("requestId"))
             raise PeyError(err.get("message", f"pey respondió {resp.status_code}"),
                            err.get("type", "UNKNOWN"), err.get("requestId"), resp.status_code)
+        if not isinstance(datos, dict):
+            log.warning("pey %s %s -> %s con una respuesta que no se entiende", metodo, ruta, resp.status_code)
+            raise PeyError("pey mandó una respuesta que no se entiende", "NETWORK")
         return datos
 
     def _base(self, monto: Decimal, concepto: str, num_ref: str, expiracion: int, metadata: dict) -> dict:
@@ -116,14 +119,24 @@ class PeyHttp:
         return await self._req("GET", f"/transaction/{transaction_id}")
 
     async def _paginas(self, ruta: str):
+        """Lo que no se entiende sale como [None]: quien lee sabe que falta algo y no pierde las demás páginas."""
         token = None
         for _ in range(MAX_PAGINAS):
             datos = await self._req("GET", ruta, params={"nextToken": token} if token else None)
-            yield datos.get("items") or []
-            token = datos.get("nextToken")
+            items, token = datos.get("items"), datos.get("nextToken")
+            if isinstance(items, list):
+                yield items
+            else:  # no es lo mismo que una lista vacía: pey no dijo que no hubiera pagos
+                log.warning("pey %s respondió sin la lista de transacciones", ruta)
+                yield [None]
+            if token is not None and not isinstance(token, str):
+                log.warning("pey %s no dijo bien si hay más páginas", ruta)
+                yield [None]
+                return
             if not token:
                 return
         log.error("pey %s tiene más de %s páginas; no se leyeron todas", ruta, MAX_PAGINAS)
+        yield [None]
 
     async def transacciones_qr(self, idc):
         return [t async for pagina in self._paginas(f"/transaction/codi/qr/{idc}") for t in pagina]

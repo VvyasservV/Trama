@@ -6,6 +6,7 @@ from decimal import Decimal
 import httpx
 import pytest
 
+from app.pagos import separar_pagadas
 from app.pey import PeyError, PeyHttp
 
 
@@ -125,3 +126,57 @@ async def test_un_registro_sin_fecha_valida_no_corta_la_busqueda(raro):
     c = cliente_con(paginado(paginas), [])
     txs = await c.transacciones_desde(datetime.fromtimestamp(100, tz=timezone.utc))
     assert txs == [paginas[0][0], raro, paginas[1][0]]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("cuerpo", ["<html>mantenimiento</html>", "", "[]", "null", '"ok"'])
+async def test_una_respuesta_que_no_se_entiende_es_un_error_y_no_una_lista_vacia(cuerpo):
+    c = cliente_con(lambda r: httpx.Response(200, text=cuerpo), [])
+    for consulta in (c.transaccion("t"), c.transacciones_qr("abc")):
+        with pytest.raises(PeyError):
+            await consulta
+
+
+SIN_LISTA = [{}, *({"items": x} for x in (None, False, 0, "", {}, "x", {"id": "a"}, 3))]
+PAGO = {"status": "PAID", "payableType": "API_CODI_QR", "dateCreated": 200}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("cuerpo", SIN_LISTA)
+async def test_una_pagina_sin_lista_no_cuenta_como_sin_pagos(cuerpo):
+    c = cliente_con(lambda r: httpx.Response(200, json={**cuerpo, "nextToken": None}), [])
+    desde = datetime.fromtimestamp(100, tz=timezone.utc)
+    for txs in (await c.transacciones_qr("abc"), await c.transacciones_desde(desde)):
+        assert separar_pagadas(txs) == ([], 1)
+
+
+@pytest.mark.anyio
+async def test_una_lista_vacia_si_significa_sin_pagos():
+    c = cliente_con(lambda r: httpx.Response(200, json={"items": [], "nextToken": None}), [])
+    assert await c.transacciones_qr("abc") == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("danada", [None, "x", {}])
+async def test_una_pagina_danada_no_oculta_los_pagos_de_las_demas(danada):
+    c = cliente_con(paginado([[{**PAGO, "id": "a"}], danada, [{**PAGO, "id": "c"}]]), [])
+    desde = datetime.fromtimestamp(100, tz=timezone.utc)
+    for txs in (await c.transacciones_qr("abc"), await c.transacciones_desde(desde)):
+        pagadas, ilegibles = separar_pagadas(txs)
+        assert ([t["id"] for t in pagadas], ilegibles) == (["a", "c"], 1)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("token", [False, 0, 7, ["x"], {"a": 1}])
+async def test_si_no_se_sabe_si_hay_mas_paginas_no_se_da_por_completa(token):
+    c = cliente_con(lambda r: httpx.Response(200, json={"items": [{**PAGO, "id": "a"}], "nextToken": token}), [])
+    pagadas, ilegibles = separar_pagadas(await c.transacciones_qr("abc"))
+    assert ([t["id"] for t in pagadas], ilegibles) == (["a"], 1)
+
+
+@pytest.mark.anyio
+async def test_si_hay_mas_paginas_que_el_limite_no_se_da_por_completa(monkeypatch):
+    monkeypatch.setattr("app.pey.MAX_PAGINAS", 2)
+    c = cliente_con(paginado([[{**PAGO, "id": "a"}], [{**PAGO, "id": "b"}], [{**PAGO, "id": "c"}]]), [])
+    pagadas, ilegibles = separar_pagadas(await c.transacciones_qr("abc"))
+    assert ([t["id"] for t in pagadas], ilegibles) == (["a", "b"], 1)
