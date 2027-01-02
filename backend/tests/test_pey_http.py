@@ -125,3 +125,20 @@ async def test_un_registro_sin_fecha_valida_no_corta_la_busqueda(raro):
     c = cliente_con(paginado(paginas), [])
     txs = await c.transacciones_desde(datetime.fromtimestamp(100, tz=timezone.utc))
     assert txs == [paginas[0][0], raro, paginas[1][0]]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("cuerpo", ["<html>mantenimiento</html>", "", "[]", "null", '"ok"'])
+async def test_una_respuesta_que_no_se_entiende_es_un_error_y_no_una_lista_vacia(cuerpo):
+    c = cliente_con(lambda r: httpx.Response(200, text=cuerpo), [])
+    for consulta in (c.transaccion("t"), c.transacciones_qr("abc")):
+        with pytest.raises(PeyError):
+            await consulta
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("items", ["x", {"id": "a"}, 3])
+async def test_una_pagina_que_no_trae_una_lista_es_un_error(items):
+    c = cliente_con(lambda r: httpx.Response(200, json={"items": items}), [])
+    with pytest.raises(PeyError):
+        await c.transacciones_qr("abc")

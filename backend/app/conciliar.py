@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import select
 
 from .db import CorridaConciliacion, Negocio, Pago, PagoSinAsignar, ahora
-from .pagos import id_valido, registrar_transaccion
+from .pagos import registrar_transaccion, separar_pagadas
 from .pey import PeyError
 
 if TYPE_CHECKING:
@@ -50,25 +50,13 @@ async def conciliar(estado: Estado, ventana: timedelta = VENTANA) -> Counter:
     return resumen
 
 
-def _separar(txs: list) -> tuple[list[dict], int]:
-    """Regresa los pagos CoDi que se pueden registrar y cuántos registros no se pudieron leer."""
-    pagadas, ilegibles = [], 0
-    for tx in txs:
-        if not isinstance(tx, dict):
-            ilegibles += 1
-        elif tx.get("status") == "PAID" and tx.get("payableType") in TIPOS_CODI:
-            if id_valido(tx):
-                pagadas.append(tx)
-            else:
-                ilegibles += 1
-    return pagadas, ilegibles
-
-
 async def conciliar_negocio(estado: Estado, negocio: Negocio | None, resumen: Counter,
                              ventana: timedelta = VENTANA) -> None:
-    pagadas, ilegibles = _separar(await estado.pey_de(negocio).transacciones_desde(ahora() - ventana))
+    txs = await estado.pey_de(negocio).transacciones_desde(ahora() - ventana)
+    pagadas, ilegibles = separar_pagadas(
+        [t for t in txs if not isinstance(t, dict) or t.get("payableType") in TIPOS_CODI])
     if ilegibles:  # puede ser dinero sin registrar. El contenido no va al registro: trae datos bancarios
-        log.error("pey mandó %s transacciones sin un id válido al negocio %s: hay que revisarlas en su portal",
+        log.error("pey mandó %s transacciones que no se pudieron leer al negocio %s: hay que revisarlas en su portal",
                   ilegibles, negocio.id if negocio else "principal")
         resumen["error"] += ilegibles
     with estado.SesionAsync() as db:

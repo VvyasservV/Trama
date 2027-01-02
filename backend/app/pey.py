@@ -80,7 +80,7 @@ class PeyHttp:
         try:
             datos = resp.json()
         except ValueError:
-            datos = {}
+            datos = None
         if resp.status_code >= 400:
             err = datos.get("error", {}) if isinstance(datos, dict) else {}
             # Nunca se registra la API key; requestId es lo que pide soporte de pey
@@ -88,6 +88,9 @@ class PeyHttp:
                         err.get("type"), err.get("requestId"))
             raise PeyError(err.get("message", f"pey respondió {resp.status_code}"),
                            err.get("type", "UNKNOWN"), err.get("requestId"), resp.status_code)
+        if not isinstance(datos, dict):
+            log.warning("pey %s %s -> %s con una respuesta que no se entiende", metodo, ruta, resp.status_code)
+            raise PeyError("pey mandó una respuesta que no se entiende", "NETWORK")
         return datos
 
     def _base(self, monto: Decimal, concepto: str, num_ref: str, expiracion: int, metadata: dict) -> dict:
@@ -119,7 +122,10 @@ class PeyHttp:
         token = None
         for _ in range(MAX_PAGINAS):
             datos = await self._req("GET", ruta, params={"nextToken": token} if token else None)
-            yield datos.get("items") or []
+            items = datos.get("items") or []
+            if not isinstance(items, list):
+                raise PeyError("pey mandó una lista que no se entiende", "NETWORK")
+            yield items
             token = datos.get("nextToken")
             if not token:
                 return

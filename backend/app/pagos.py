@@ -233,6 +233,20 @@ def id_valido(tx: dict) -> bool:
     return isinstance(tx_id, str) and bool(tx_id.strip()) and len(tx_id) <= 64 and tx_id.isprintable()
 
 
+def separar_pagadas(txs: list) -> tuple[list[dict], int]:
+    """Regresa las transacciones pagadas que se pueden registrar y cuántos registros no se pudieron leer."""
+    pagadas, ilegibles = [], 0
+    for tx in txs:
+        if not isinstance(tx, dict) or not isinstance(tx.get("status"), str):
+            ilegibles += 1
+        elif tx["status"] == "PAID":
+            if id_valido(tx):
+                pagadas.append(tx)
+            else:
+                ilegibles += 1
+    return pagadas, ilegibles
+
+
 def _referencia(tx: dict) -> str | None:
     """La referencia que mandamos en metadata al crear el cobro."""
     return ((tx.get("metadata") or {}).get("externalMetadata") or {}).get("cobro")
@@ -454,7 +468,7 @@ async def revisar_cobro(db: Session, pey: ClientePey, cifrador: Cifrador, cobro:
     """Si el cobro venció sin webhook, pregunta a pey antes de marcarlo expirado. Con `forzar` pregunta aunque no venza.
 
     Es un respaldo de la conciliación periódica para quien está viendo el pedido, así que no espera mucho.
-    Regresa False si pey no contestó.
+    Regresa False si pey no contestó o si su respuesta no alcanza para saber si se pagó.
     """
     if cobro.estado != "pendiente" or (cobro.expira > ahora() and not forzar):
         return True
@@ -466,13 +480,22 @@ async def revisar_cobro(db: Session, pey: ClientePey, cifrador: Cifrador, cobro:
     except (PeyError, TimeoutError) as exc:
         log.warning("No pude confirmar el cobro %s con pey: %s", cobro.id, exc)
         return False
-    for t in (t for t in txs if t.get("status") == "PAID" and id_valido(t)):
-        _registrar_pago(db, cifrador, cobro, t)
+    pagadas, ilegibles = separar_pagadas(txs)
+    for t in pagadas:
+        try:
+            _registrar_pago(db, cifrador, cobro, t)
+        except Exception:
+            db.rollback()
+            log.exception("No se pudo registrar el pago %s", t["id"])
+            ilegibles += 1
     bloquear_pedido(db, cobro.etapa.pedido_id)
-    if cobro.estado == "pendiente" and cobro.expira <= ahora():
+    sin_confirmar = bool(ilegibles) and cobro.estado == "pendiente"
+    if ilegibles:  # el contenido no va al registro: trae datos bancarios
+        log.error("%s registros de pey del cobro %s no se pudieron leer", ilegibles, cobro.id)
+    elif cobro.estado == "pendiente" and cobro.expira <= ahora():
         cobro.estado = "expirado"
     db.commit()
-    return True
+    return not sin_confirmar
 
 
 def comision_tarjeta(cfg: Settings, monto: Decimal) -> Decimal:
